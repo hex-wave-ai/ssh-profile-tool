@@ -24,6 +24,7 @@ from .profiles import (
     expand_key_path,
     load_profiles,
     load_state,
+    normalize_key_for_storage,
     save_profiles,
     save_state,
 )
@@ -84,6 +85,25 @@ def _require_profile(name: str) -> Profile:
     if name not in profiles:
         raise _fail(f"no such profile: {name!r} (see `sshprofile list`)")
     return profiles[name]
+
+
+def _invalidate_active_if_changed(
+    name: str, old: Optional[Profile], new: Profile
+) -> None:
+    """Clear the active state if we just changed the *active* profile.
+
+    After an edit or a ``--force`` overwrite of the active profile, the loaded
+    key / git identity / ssh config still reflect its old definition, so the
+    recorded active state can no longer be trusted. Clearing it keeps `current`
+    honest and the active-key bookkeeping in `switch` correct.
+    """
+    if old is not None and new != old and load_state() == name:
+        save_state(None)
+        console.print(
+            f"[yellow]Note:[/] {name} was the active profile; its loaded key / "
+            f"identity / config are now stale. Run "
+            f"[bold]sshprofile switch {name}[/] to re-apply."
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -165,7 +185,7 @@ def add(
 
     profile = Profile(
         name=name,
-        key=key,
+        key=normalize_key_for_storage(key),
         git_name=git_name,
         git_email=git_email,
         host=host,
@@ -176,9 +196,11 @@ def add(
     except validate.ValidationError as exc:
         raise _fail(str(exc))
 
+    existing = profiles.get(name)  # set when --force overwrites an existing one
     profiles[name] = profile
     save_profiles(profiles)
     console.print(f"[green]Added profile[/] [bold]{name}[/].")
+    _invalidate_active_if_changed(name, existing, profile)
 
 
 @app.command("show")
@@ -257,7 +279,7 @@ def edit(
     # the stored profile untouched until the candidate is known-good.
     updates: dict[str, str | None] = {}
     if key is not None:
-        updates["key"] = key
+        updates["key"] = normalize_key_for_storage(key)
     if git_name is not None:
         updates["git_name"] = git_name or None
     if git_email is not None:
@@ -278,17 +300,18 @@ def edit(
     save_profiles(profiles)
     console.print(f"[green]Updated profile[/] [bold]{name}[/].")
 
-    # If we changed the *active* profile, the loaded key / git identity / ssh
-    # config still reflect its old definition. Clearing the active state keeps
-    # `current` honest (it no longer claims a stale truth) and the active-key
-    # bookkeeping in `switch` correct, until the user re-applies with a switch.
-    if candidate != original and load_state() == name:
-        save_state(None)
+    # Clearing host/hostname only updates the registry -- the matching block
+    # already written to ~/.ssh/config is left as-is (we can't tell which lines
+    # the user owns). Tell them so a stale HostName/block can be removed by hand.
+    host_cleared = host == "" and original.host is not None
+    hostname_cleared = hostname == "" and original.hostname is not None
+    if (host_cleared or hostname_cleared) and ssh_config_path().exists():
         console.print(
-            f"[yellow]Note:[/] {name} was the active profile; its loaded key / "
-            f"identity / config are now stale. Run "
-            f"[bold]sshprofile switch {name}[/] to re-apply."
+            "[yellow]Note:[/] the matching block in ~/.ssh/config is not removed "
+            "automatically; edit or remove it by hand if it is now stale."
         )
+
+    _invalidate_active_if_changed(name, original, candidate)
 
 
 @app.command("keys")

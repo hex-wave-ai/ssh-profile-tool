@@ -152,6 +152,11 @@ and `HostName` (from `--hostname`) is what the alias actually connects to. Omit
 `--hostname` only when `host` is already a real hostname or an existing `Host`
 block you maintain yourself.
 
+> **Note:** clearing `host`/`hostname` later (`edit … --host ""`) updates the
+> registry but does **not** retroactively delete the block already written to
+> `~/.ssh/config` — remove or adjust it by hand. (Full managed-block
+> reconciliation is on the roadmap.)
+
 ## Safety guarantees
 
 These are enforced in code and covered by tests:

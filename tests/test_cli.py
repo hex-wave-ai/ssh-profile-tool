@@ -154,6 +154,41 @@ def test_rename_and_edit(env):
     assert profiles.load_profiles()["job"].host is None
 
 
+def test_add_force_overwriting_active_clears_state(env):
+    _add_work(env)
+    profiles.save_state("work")
+    other = env.ssh / "id_force"
+    other.write_text("PRIVATE")
+    os.chmod(other, 0o600)
+    result = runner.invoke(
+        app,
+        ["add", "work", "--force", "--key", str(other),
+         "--git-name", "J", "--git-email", "j@h.dev"],
+    )
+    assert result.exit_code == 0
+    assert profiles.load_state() is None  # stale active state was cleared
+    assert "switch work" in result.output
+
+
+def test_add_relative_key_stored_absolute(env, monkeypatch, tmp_path):
+    # Add with a relative key path from inside ~/.ssh ...
+    monkeypatch.chdir(env.ssh)
+    result = runner.invoke(app, ["add", "rel", "--key", "id_work"])
+    assert result.exit_code == 0
+    stored = profiles.load_profiles()["rel"].key
+    assert os.path.isabs(stored)
+    # ... and it still points to the original file from a different cwd.
+    monkeypatch.chdir(tmp_path)
+    assert str(profiles.expand_key_path(stored)) == str(env.key)
+
+
+def test_add_tilde_key_kept_verbatim(env, monkeypatch):
+    # Tilde paths stay readable/portable (not rewritten to an absolute path).
+    monkeypatch.setenv("HOME", str(env.home))
+    runner.invoke(app, ["add", "t", "--key", "~/.ssh/id_work"])
+    assert profiles.load_profiles()["t"].key == "~/.ssh/id_work"
+
+
 def test_edit_active_profile_clears_state(env):
     _add_work(env)
     profiles.save_state("work")

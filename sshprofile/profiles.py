@@ -72,6 +72,20 @@ def expand_key_path(key: str) -> Path:
     return Path(os.path.abspath(os.path.expandvars(os.path.expanduser(key))))
 
 
+def normalize_key_for_storage(key: str) -> str:
+    """Return a key path that is stable to store in ``profiles.toml``.
+
+    ``~`` and ``$VAR`` paths are kept verbatim (they resolve consistently no
+    matter the working directory, and stay portable/readable). A *relative* path
+    is anchored to an absolute one now, so a profile added from one directory and
+    used from another always refers to the same file.
+    """
+    expanded = os.path.expandvars(os.path.expanduser(key))
+    if os.path.isabs(expanded):
+        return key
+    return os.path.abspath(expanded)
+
+
 def load_profiles() -> dict[str, Profile]:
     """Load all profiles keyed by name. Returns ``{}`` if the file is absent."""
     path = profiles_path()

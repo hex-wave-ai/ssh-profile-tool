@@ -44,6 +44,9 @@ generates private key material.
 - `import`: scan an existing `~/.ssh/config` and key pairs into profiles.
 - `show`/`keys`: display key fingerprints (via `ssh-keygen -lf`, no private bytes).
 - `switch`: optional post-switch summary / `--quiet`.
+- Full managed-block reconciliation: when `host`/`hostname` is cleared, remove
+  the now-stale `HostName`/block from `~/.ssh/config` (today it is left for the
+  user to clean up by hand).
 
 ### v0.3 — key lifecycle
 - `keygen`: create a new `ed25519` key and a profile in one step.
