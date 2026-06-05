@@ -68,6 +68,44 @@ def test_backup_missing_file_returns_none(tmp_path):
     assert fsutil.backup_file(tmp_path / "nope") is None
 
 
+def test_backup_forces_0600_even_from_world_readable(tmp_path):
+    target = tmp_path / "config"
+    target.write_text("Host x\n")
+    os.chmod(target, 0o644)  # world-readable source
+    backup = fsutil.backup_file(target)
+    assert backup is not None
+    assert _perms(backup) == 0o600  # backup is locked down regardless
+
+
+def test_ensure_dir_does_not_touch_existing_perms(tmp_path):
+    existing = tmp_path / "ssh"
+    existing.mkdir(mode=0o755)
+    os.chmod(existing, 0o755)  # ensure exact bits despite umask
+    fsutil.ensure_dir(existing)
+    assert _perms(existing) == 0o755  # left untouched, no silent 700
+
+
+def test_ensure_dir_sets_700_on_creation(tmp_path):
+    fresh = tmp_path / "newdir"
+    fsutil.ensure_dir(fresh)
+    assert _perms(fresh) == 0o700
+
+
+def test_ensure_dir_chmod_existing_tightens_own_dir(tmp_path):
+    own = tmp_path / "sshprofile"
+    own.mkdir(mode=0o755)
+    os.chmod(own, 0o755)
+    fsutil.ensure_dir(own, chmod_existing=True)
+    assert _perms(own) == 0o700  # our own dir is tightened
+
+
+def test_ensure_dir_rejects_non_directory(tmp_path):
+    not_a_dir = tmp_path / "afile"
+    not_a_dir.write_text("x")
+    with pytest.raises(NotADirectoryError):
+        fsutil.ensure_dir(not_a_dir)
+
+
 def test_is_group_or_world_accessible(tmp_path):
     safe = tmp_path / "safe"
     safe.write_text("x")

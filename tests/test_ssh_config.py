@@ -3,6 +3,8 @@
 import os
 import stat
 
+import pytest
+
 from sshprofile import ssh_config
 
 # A deliberately messy config: leading comment, a global option in the
@@ -94,14 +96,31 @@ def test_upsert_new_host_appends_block():
 
 
 def test_upsert_adds_identityfile_when_missing():
-    config = ssh_config.parse(MESSY)
-    # *.internal has no IdentityFile; adding one should insert a line, not a block.
-    ssh_config.upsert_host(config, "*.internal", identity_file="~/.ssh/id_int")
+    # A concrete host block lacking an IdentityFile gets one inserted in place,
+    # preserving its existing options.
+    config = ssh_config.parse("Host plain\n    HostName plain.example.com\n")
+    ssh_config.upsert_host(config, "plain", identity_file="~/.ssh/id_int")
     rendered = config.render()
-    assert rendered.count("Host *.internal") == 1
-    block = ssh_config.parse(rendered).find_host("*.internal")
+    assert rendered.count("Host plain") == 1
+    block = ssh_config.parse(rendered).find_host("plain")
     assert block.get_option("IdentityFile") == "~/.ssh/id_int"
-    assert block.get_option("ProxyJump") == "bastion"
+    assert block.get_option("HostName") == "plain.example.com"
+
+
+@pytest.mark.parametrize("bad_alias", ["*", "*.internal", "gh?", "!nope", "a[b]"])
+def test_upsert_rejects_pattern_alias(bad_alias):
+    from sshprofile.validate import ValidationError
+
+    config = ssh_config.parse("")
+    with pytest.raises(ValidationError):
+        ssh_config.upsert_host(config, bad_alias, identity_file="~/.ssh/k")
+    assert config.render() == ""
+
+
+def test_upsert_writes_identities_only():
+    config = ssh_config.parse("")
+    ssh_config.upsert_host(config, "gh", identity_file="/tmp/id")
+    assert "IdentitiesOnly yes" in config.render()
 
 
 def test_empty_config_then_first_host():
@@ -110,6 +129,80 @@ def test_empty_config_then_first_host():
     rendered = config.render()
     reparsed = ssh_config.parse(rendered)
     assert reparsed.find_host("only").get_option("IdentityFile") == "~/.ssh/id_only"
+
+
+MULTI_ALIAS = """\
+Host github.com github.com-work
+    HostName github.com
+    IdentityFile ~/.ssh/id_shared
+"""
+
+
+def test_upsert_refuses_multi_alias_block():
+    config = ssh_config.parse(MULTI_ALIAS)
+    with pytest.raises(ssh_config.MultiAliasError) as excinfo:
+        ssh_config.upsert_host(
+            config, "github.com-work", identity_file="~/.ssh/id_work"
+        )
+    # Nothing was mutated.
+    assert config.render() == MULTI_ALIAS
+    assert "github.com" in excinfo.value.aliases
+    assert "github.com-work" in excinfo.value.aliases
+
+
+def test_upsert_rejects_multi_token_alias_directly():
+    # CLI validation blocks this, but upsert_host must defend itself too.
+    from sshprofile.validate import ValidationError
+
+    config = ssh_config.parse("")
+    with pytest.raises(ValidationError):
+        ssh_config.upsert_host(config, "a b", identity_file="~/.ssh/k")
+    assert config.render() == ""  # nothing written
+
+
+def test_upsert_quotes_identity_file_with_spaces():
+    config = ssh_config.parse("")
+    ssh_config.upsert_host(config, "h", identity_file="/tmp/my key/id_demo")
+    rendered = config.render()
+    assert 'IdentityFile "/tmp/my key/id_demo"' in rendered
+    # The quoted value round-trips and re-upserting is idempotent.
+    reparsed = ssh_config.parse(rendered)
+    second = ssh_config.upsert_host(reparsed, "h", identity_file="/tmp/my key/id_demo")
+    assert second is False
+
+
+def test_upsert_does_not_quote_plain_path():
+    config = ssh_config.parse("")
+    ssh_config.upsert_host(config, "h", identity_file="/tmp/id_demo")
+    assert 'IdentityFile /tmp/id_demo' in config.render()
+    assert '"' not in config.render()
+
+
+def test_upsert_rejects_double_quote_in_identity():
+    # A double quote in a path cannot be represented safely in ssh config.
+    from sshprofile.validate import ValidationError
+
+    config = ssh_config.parse("")
+    with pytest.raises(ValidationError):
+        ssh_config.upsert_host(config, "h", identity_file='/tmp/we"ird/id')
+    assert config.render() == ""  # nothing written
+
+
+@pytest.mark.parametrize("field", ["alias", "identity", "hostname"])
+def test_upsert_rejects_control_chars(field):
+    config = ssh_config.parse("")
+    kwargs = {"alias": "host", "identity_file": "~/.ssh/k", "hostname": "github.com"}
+    if field == "alias":
+        kwargs["alias"] = "ho\nst"
+    elif field == "identity":
+        kwargs["identity_file"] = "~/.ssh/k\nProxyCommand evil"
+    else:
+        kwargs["hostname"] = "git\nhub.com"
+    alias = kwargs.pop("alias")
+    from sshprofile.validate import ValidationError
+
+    with pytest.raises(ValidationError):
+        ssh_config.upsert_host(config, alias, **kwargs)
 
 
 def test_write_backs_up_and_writes_atomically(tmp_path):

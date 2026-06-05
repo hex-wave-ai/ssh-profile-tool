@@ -28,6 +28,7 @@ def test_save_and_load_round_trip(config_home):
             git_name="Jane Dev",
             git_email="jane@company.com",
             host="github.com-work",
+            hostname="github.com",
         ),
         "personal": profiles.Profile(name="personal", key="~/.ssh/id_ed25519"),
     }
@@ -36,9 +37,11 @@ def test_save_and_load_round_trip(config_home):
     loaded = profiles.load_profiles()
     assert set(loaded) == {"work", "personal"}
     assert loaded["work"] == registry["work"]
+    assert loaded["work"].hostname == "github.com"
     # Optional fields omitted when unset.
     assert loaded["personal"].git_name is None
     assert loaded["personal"].host is None
+    assert loaded["personal"].hostname is None
 
 
 def test_saved_files_have_safe_perms(config_home):
@@ -47,6 +50,16 @@ def test_saved_files_have_safe_perms(config_home):
     assert stat.S_IMODE(os.stat(profiles.profiles_path()).st_mode) == 0o600
     assert stat.S_IMODE(os.stat(profiles.state_path()).st_mode) == 0o600
     assert stat.S_IMODE(os.stat(profiles.config_dir()).st_mode) == 0o700
+
+
+def test_save_tightens_preexisting_loose_config_dir(config_home):
+    # A config dir that already exists with loose perms must be tightened to 700
+    # when we write to it (it is the tool's own directory).
+    cfg = profiles.config_dir()
+    cfg.mkdir(parents=True)
+    os.chmod(cfg, 0o755)
+    profiles.save_profiles({"a": profiles.Profile(name="a", key="~/.ssh/k")})
+    assert stat.S_IMODE(os.stat(cfg).st_mode) == 0o700
 
 
 def test_load_missing_returns_empty(config_home):
