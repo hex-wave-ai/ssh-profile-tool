@@ -73,7 +73,8 @@ sshprofile add work \
   --key ~/.ssh/id_ed25519_work \
   --git-name "Jane Dev" \
   --git-email jane@company.com \
-  --host github.com-work
+  --host github.com-work \
+  --hostname github.com   # real HostName the alias resolves to
 
 # See everything
 sshprofile list
@@ -93,15 +94,20 @@ sshprofile doctor --fix
 
 ## What `switch` actually does
 
-1. Validates the key exists and has safe permissions (refuses otherwise).
-2. Removes the previously active profile's key from `ssh-agent` (unless
-   `--no-remove-old`), then adds this profile's key (`ssh-add`; on macOS with
-   `--apple-use-keychain`).
+1. Validates the profile: the key exists, is a regular file with safe
+   permissions, the host alias is a single clean token, and the git identity has
+   **both** name and email (or neither). Anything that fails aborts before a
+   single change is made.
+2. Adds this profile's key first (`ssh-add`; on macOS with `--apple-use-keychain`),
+   and only after that succeeds removes the previously active profile's key
+   (unless `--no-remove-old`) — so a failed switch never leaves you with no key.
 3. Sets git identity. By default the **global** `git config user.name/user.email`;
    with `--local` it sets only the current repo (and refuses if you're not inside
-   one).
+   one). Applied atomically — if the second field fails to write, the first is
+   rolled back, so you never end up with a half-changed, mixed identity.
 4. Ensures the associated `Host` block exists in `~/.ssh/config` (in place — never
-   duplicated), after backing the file up.
+   duplicated), after backing the file up. Refuses if the alias shares a `Host`
+   line with other aliases, asking you to split it by hand.
 5. Records the active profile in the state file.
 
 `--dry-run` prints exactly what each of these steps *would* do — including a diff
@@ -122,6 +128,7 @@ key = "~/.ssh/id_ed25519_work"
 git_name = "Jane Dev"
 git_email = "jane@company.com"
 host = "github.com-work"
+hostname = "github.com"
 
 [profiles.personal]
 key = "~/.ssh/id_ed25519"
@@ -130,20 +137,42 @@ git_email = "jane@personal.dev"
 host = "github.com"
 ```
 
+The managed host block `switch` writes (or updates in place) looks like:
+
+```ssh-config
+Host github.com-work
+    HostName github.com
+    AddKeysToAgent yes
+    IdentityFile /home/jane/.ssh/id_ed25519_work
+    IdentitiesOnly yes
+```
+
+`IdentitiesOnly yes` makes ssh offer only this key (not every key in the agent),
+and `HostName` (from `--hostname`) is what the alias actually connects to. Omit
+`--hostname` only when `host` is already a real hostname or an existing `Host`
+block you maintain yourself.
+
 ## Safety guarantees
 
 These are enforced in code and covered by tests:
 
 - **Never touch key contents.** The tool works with paths only; `ssh-add` output
   is parsed for fingerprints, never key bytes.
-- **Safe permissions.** Files the tool creates end up `600`, directories `700`.
-  It refuses to use a private key that is group/world-readable (and `doctor`
-  finds and fixes such keys).
+- **Validated input.** Values destined for `~/.ssh/config` are rejected if they
+  contain newlines or control characters, and a host alias must be a single
+  token — so a profile can never inject extra SSH directives.
+- **Safe permissions, no surprises.** Files the tool creates end up `600`,
+  directories it creates `700`, and backups are always `600` even if the source
+  was world-readable. It never silently re-permissions a directory that already
+  exists (e.g. your `~/.ssh`). It refuses to use a group/world-readable key, and
+  `doctor` finds and fixes such keys.
 - **Backup before any config write.** `~/.ssh/config` is copied to a timestamped
   `.bak-…` and replaced atomically (temp file + `os.replace`), so a hand-edited
   config is never silently destroyed.
 - **Idempotent config edits.** Re-adding an existing `Host` block updates it in
   place instead of duplicating; an unchanged switch writes nothing at all.
+- **Friendly failures.** A missing `ssh-add` or `git` produces a clear message,
+  not a stack trace.
 
 ## Project layout
 
@@ -152,6 +181,7 @@ sshprofile/
 ├── cli.py          # typer app, command definitions
 ├── profiles.py     # load/save profiles.toml, state.toml
 ├── ssh_config.py   # safe parse + write of ~/.ssh/config
+├── validate.py     # profile-data validation (control chars, alias, identity)
 ├── agent.py        # ssh-add wrappers
 ├── gitident.py     # git config wrappers
 └── fsutil.py       # perms checks, atomic write, backups
@@ -159,6 +189,8 @@ tests/
 ├── test_fsutil.py
 ├── test_profiles.py
 ├── test_ssh_config.py
+├── test_validate.py
+├── test_subprocess_wrappers.py
 └── test_cli.py
 ```
 
