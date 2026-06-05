@@ -57,12 +57,18 @@ def validate_host_alias(host: str) -> None:
 
 
 def validate_hostname(hostname: str) -> None:
-    """A HostName value must be a single token (a real hostname or IP)."""
+    """A HostName value must be a single token (a real hostname or IP).
+
+    It is always written into ``~/.ssh/config``, which has no escape for a
+    literal double quote, so reject that here rather than at switch time.
+    """
     if not hostname:
         raise ValidationError("hostname must not be empty")
     ensure_no_control_chars(hostname, "hostname")
     if any(ch.isspace() for ch in hostname):
         raise ValidationError(f"hostname {hostname!r} must not contain whitespace")
+    if '"' in hostname:
+        raise ValidationError(f"hostname {hostname!r} must not contain a double quote")
 
 
 def validate_key_path(key: str) -> None:
@@ -104,6 +110,14 @@ def validate_profile(profile: "Profile") -> None:
     validate_git_identity(profile.git_name, profile.git_email)
     if profile.host is not None:
         validate_host_alias(profile.host)
+        # With a host, the key path becomes an IdentityFile in the config block,
+        # where a literal double quote can't be represented. Catch it now (on
+        # add/edit) instead of only when `switch` tries to write the block.
+        if '"' in profile.key:
+            raise ValidationError(
+                "key path contains a double quote, which can't be written to a "
+                "host block; use a path without it or drop --host"
+            )
     if profile.hostname is not None:
         if profile.host is None:
             raise ValidationError(

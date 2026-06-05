@@ -125,10 +125,23 @@ def test_validate_hostname_ok():
     validate.validate_hostname("github.com")
 
 
-@pytest.mark.parametrize("bad", ["", "a b", "git\nhub"])
+@pytest.mark.parametrize("bad", ["", "a b", "git\nhub", 'git"hub.com'])
 def test_validate_hostname_rejects(bad):
     with pytest.raises(validate.ValidationError):
         validate.validate_hostname(bad)
+
+
+def test_validate_profile_rejects_double_quote_key_only_with_host(tmp_path):
+    key = tmp_path / 'we"ird'
+    key.write_text("x")
+    os.chmod(key, 0o600)
+    # With a host the key path would be written to ssh config -> rejected.
+    with pytest.raises(validate.ValidationError):
+        validate.validate_profile(
+            Profile(name="x", key=str(key), host="github.com-x")
+        )
+    # Without a host the quote is harmless (key only reaches ssh-add argv).
+    validate.validate_profile(Profile(name="x", key=str(key)))  # no raise
 
 
 def test_validate_profile_hostname_requires_host(good_key):

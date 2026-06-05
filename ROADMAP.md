@@ -5,9 +5,9 @@ as one switchable **profile**. This file tracks what's shipped and what's next.
 
 ## v0.1 — shipped
 
-The current release is feature-complete for day-to-day use and fully tested
-(122 tests). It manages *existing* keys only — it never reads, copies, or
-generates private key material.
+The current release is feature-complete for day-to-day use and covered by an
+automated test suite. It manages *existing* keys only — it never reads, copies,
+or generates private key material.
 
 **Commands**
 
@@ -32,8 +32,8 @@ generates private key material.
 - Input validation: rejects control characters, whitespace/pattern host aliases
   (`*`, `?`, `!`), and partial git identities (both name+email or neither).
 - `ssh-add` gets absolute paths after a `--` terminator (no option injection).
-- Managed blocks write `IdentitiesOnly yes` + `HostName` so the chosen key is
-  actually the one used.
+- Managed blocks write `IdentitiesOnly yes` (so the chosen key is the one used)
+  and, when `--hostname` is given, a `HostName` so the alias actually resolves.
 - `switch` is all-or-nothing: any failure rolls back the key, git identity, and
   config changes.
 - Friendly errors when `git` / `ssh-add` are missing; shell completion built in.
