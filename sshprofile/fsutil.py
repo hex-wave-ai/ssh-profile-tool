@@ -35,13 +35,32 @@ class UnsafePermissionsError(Exception):
     """Raised when a private key has group/world-accessible permissions."""
 
 
-def ensure_dir(path: os.PathLike[str] | str, mode: int = DIR_MODE) -> Path:
-    """Create ``path`` (and parents) if needed and lock it down to ``mode``.
+def ensure_dir(
+    path: os.PathLike[str] | str,
+    mode: int = DIR_MODE,
+    chmod_existing: bool = False,
+) -> Path:
+    """Create ``path`` (and parents) if needed and return it as a :class:`Path`.
 
-    Returns the directory as a :class:`Path`. Safe to call repeatedly.
+    By default ``mode`` is applied only when we actually create the directory; an
+    already-existing directory is left untouched, so this never silently
+    re-permissions a *user-owned* directory like ``~/.ssh``.
+
+    Pass ``chmod_existing=True`` for directories the tool itself owns (e.g.
+    ``~/.config/sshprofile``), where tightening to ``mode`` even if it pre-exists
+    is expected rather than surprising.
+
+    Raises :class:`NotADirectoryError` if ``path`` exists but is not a directory.
     """
     p = Path(path)
-    p.mkdir(parents=True, exist_ok=True)
+    try:
+        p.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        if not p.is_dir():
+            raise NotADirectoryError(f"expected a directory at {p}")
+        if chmod_existing:
+            os.chmod(p, mode)
+        return p
     os.chmod(p, mode)
     return p
 
@@ -115,8 +134,9 @@ def atomic_write(
 def backup_file(path: os.PathLike[str] | str) -> Path | None:
     """Copy ``path`` to a timestamped ``.bak-YYYYMMDD-HHMMSS`` sibling.
 
-    Returns the backup path, or ``None`` if the source does not exist. The copy
-    preserves the original's permission bits (via :func:`shutil.copy2`).
+    Returns the backup path, or ``None`` if the source does not exist. The
+    backup is always locked down to ``600`` regardless of the source's mode, so
+    a world-readable config (e.g. ``644``) never spawns a world-readable copy.
     """
     p = Path(path)
     if not p.exists():
@@ -129,4 +149,5 @@ def backup_file(path: os.PathLike[str] | str) -> Path | None:
         backup = p.with_name(f"{p.name}.bak-{timestamp}-{counter}")
         counter += 1
     shutil.copy2(p, backup)
+    os.chmod(backup, FILE_MODE)
     return backup

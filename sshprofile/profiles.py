@@ -31,6 +31,7 @@ class Profile:
     git_name: str | None = None
     git_email: str | None = None
     host: str | None = None
+    hostname: str | None = None
 
     def to_table(self) -> dict[str, str]:
         """Serialize to a TOML table (omitting unset optional fields)."""
@@ -41,6 +42,8 @@ class Profile:
             table["git_email"] = self.git_email
         if self.host is not None:
             table["host"] = self.host
+        if self.hostname is not None:
+            table["hostname"] = self.hostname
         return table
 
 
@@ -60,8 +63,13 @@ def state_path() -> Path:
 
 
 def expand_key_path(key: str) -> Path:
-    """Expand ``~`` and environment variables in a stored key path."""
-    return Path(os.path.expandvars(os.path.expanduser(key)))
+    """Expand ``~``/env vars in a stored key path and make it absolute.
+
+    Returning an absolute path means callers never hand a relative, possibly
+    dash-prefixed path (e.g. ``-D``) to ``ssh-add`` or write one as an
+    ``IdentityFile``.
+    """
+    return Path(os.path.abspath(os.path.expandvars(os.path.expanduser(key))))
 
 
 def load_profiles() -> dict[str, Profile]:
@@ -80,13 +88,15 @@ def load_profiles() -> dict[str, Profile]:
             git_name=table.get("git_name"),
             git_email=table.get("git_email"),
             host=table.get("host"),
+            hostname=table.get("hostname"),
         )
     return profiles
 
 
 def save_profiles(profiles: dict[str, Profile]) -> None:
     """Persist the profile registry atomically with safe permissions."""
-    fsutil.ensure_dir(config_dir())
+    # This directory is ours, so tighten it to 700 even if it already exists.
+    fsutil.ensure_dir(config_dir(), chmod_existing=True)
     document = {"profiles": {name: p.to_table() for name, p in profiles.items()}}
     fsutil.atomic_write(profiles_path(), tomli_w.dumps(document))
 
@@ -104,7 +114,7 @@ def load_state() -> str | None:
 
 def save_state(name: str | None) -> None:
     """Record (or clear) the active profile name."""
-    fsutil.ensure_dir(config_dir())
+    fsutil.ensure_dir(config_dir(), chmod_existing=True)
     document: dict[str, str] = {}
     if name is not None:
         document["active"] = name

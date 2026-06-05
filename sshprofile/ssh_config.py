@@ -21,10 +21,50 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import fsutil
+from .validate import ValidationError, ensure_no_control_chars, validate_host_alias
 
 # Keywords that start a new top-level block when splitting the file.
 _BLOCK_KEYWORDS = {"host", "match"}
 _DEFAULT_INDENT = "    "  # 4 spaces, the ssh convention
+
+
+def _quote_if_needed(value: str) -> str:
+    """Double-quote a directive value that contains whitespace.
+
+    ssh treats an unquoted value with spaces as multiple arguments (e.g.
+    ``IdentityFile /tmp/my key`` is a parse error), so a path with spaces must be
+    wrapped: ``IdentityFile "/tmp/my key"``. The tool always writes absolute key
+    paths, so simple quoting is sufficient.
+
+    OpenSSH's config parser has no escape for a literal ``"`` inside a quoted
+    value, so a value containing a double quote cannot be represented safely --
+    we reject it rather than emit a broken config.
+    """
+    if '"' in value:
+        raise ValidationError(
+            f"value contains a double quote, which cannot be written safely to "
+            f"ssh config: {value!r}"
+        )
+    if value and any(ch.isspace() for ch in value):
+        return f'"{value}"'
+    return value
+
+
+class MultiAliasError(Exception):
+    """Raised when an upsert would mutate a Host block that owns several aliases.
+
+    Editing such a block in place would change options for every host on the
+    line, so we refuse and ask the user to split it by hand instead.
+    """
+
+    def __init__(self, alias: str, aliases: list[str]) -> None:
+        self.alias = alias
+        self.aliases = aliases
+        super().__init__(
+            f"host {alias!r} shares a Host line with other aliases "
+            f"({' '.join(aliases)}); split it into its own block in ~/.ssh/config "
+            f"before switching"
+        )
 
 
 def _directive_keyword(line: str) -> str | None:
@@ -168,25 +208,40 @@ def upsert_host(
     hostname: str | None = None,
     identity_file: str | None = None,
     add_keys_to_agent: bool = True,
-    extra: dict[str, str] | None = None,
 ) -> bool:
     """Ensure a ``Host <alias>`` block exists with the given options.
 
     Updates an existing block in place (idempotent) or appends a new one.
-    Returns ``True`` if the config changed.
+    Returns ``True`` if the config changed. Raises :class:`MultiAliasError` when
+    the matched block owns more than one alias.
+
+    Only the fixed set of options below is supported in v1, so every value that
+    reaches the config file passes through the control-character guard.
     """
+    # Defense-in-depth: validate the alias (single clean token) and reject
+    # control characters in any value, even if profiles.toml was hand-edited to
+    # bypass CLI validation. Values with spaces are quoted so ssh parses them as
+    # a single argument.
+    validate_host_alias(alias)
+    if hostname is not None:
+        ensure_no_control_chars(hostname, "host name")
+    if identity_file is not None:
+        ensure_no_control_chars(identity_file, "key path")
+
     options: list[tuple[str, str]] = []
     if hostname is not None:
-        options.append(("HostName", hostname))
+        options.append(("HostName", _quote_if_needed(hostname)))
     if add_keys_to_agent:
         options.append(("AddKeysToAgent", "yes"))
     if identity_file is not None:
-        options.append(("IdentityFile", identity_file))
-    if extra:
-        options.extend(extra.items())
+        options.append(("IdentityFile", _quote_if_needed(identity_file)))
+        # Force ssh to use *only* this key, not whatever else the agent holds.
+        options.append(("IdentitiesOnly", "yes"))
 
     block = config.find_host(alias)
     if block is not None:
+        if len(block.aliases) > 1:
+            raise MultiAliasError(alias, block.aliases)
         changed = False
         for keyword, value in options:
             if block.set_option(keyword, value):

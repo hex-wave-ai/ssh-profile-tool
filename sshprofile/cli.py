@@ -9,6 +9,7 @@ idempotent config edits) lives in :mod:`fsutil`, :mod:`ssh_config`,
 from __future__ import annotations
 
 import difflib
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
@@ -16,9 +17,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from . import agent, fsutil, gitident, ssh_config
+from . import agent, fsutil, gitident, ssh_config, validate
 from .profiles import (
     Profile,
+    config_dir,
     expand_key_path,
     load_profiles,
     load_state,
@@ -122,6 +124,9 @@ def add(
     git_name: Optional[str] = typer.Option(None, "--git-name", help="git user.name."),
     git_email: Optional[str] = typer.Option(None, "--git-email", help="git user.email."),
     host: Optional[str] = typer.Option(None, "--host", help="~/.ssh/config host alias."),
+    hostname: Optional[str] = typer.Option(
+        None, "--hostname", help="Real HostName for the host block (e.g. github.com)."
+    ),
     force: bool = typer.Option(False, "--force", help="Overwrite an existing profile."),
 ) -> None:
     """Add a new profile (interactive when flags are omitted)."""
@@ -140,13 +145,10 @@ def add(
         console.print("Tip: run `sshprofile keys` to see available keys.")
         key = typer.prompt("Path to private key").strip()
 
-    # Validate the key up front, before asking for anything else.
-    key_path = expand_key_path(key)
+    # Fail fast on a bad key before asking for anything else.
     try:
-        fsutil.require_safe_key_perms(key_path)
-    except FileNotFoundError:
-        raise _fail(f"key not found: {key_path}")
-    except fsutil.UnsafePermissionsError as exc:
+        validate.validate_key_path(key)
+    except validate.ValidationError as exc:
         raise _fail(str(exc))
 
     if interactive:
@@ -156,14 +158,25 @@ def add(
             git_email = typer.prompt("git user.email (optional)", default="").strip() or None
         if host is None:
             host = typer.prompt("ssh config host alias (optional)", default="").strip() or None
+        if host and hostname is None:
+            hostname = typer.prompt(
+                "real HostName for that alias (optional)", default=""
+            ).strip() or None
 
-    profiles[name] = Profile(
+    profile = Profile(
         name=name,
         key=key,
         git_name=git_name,
         git_email=git_email,
         host=host,
+        hostname=hostname,
     )
+    try:
+        validate.validate_profile(profile)
+    except validate.ValidationError as exc:
+        raise _fail(str(exc))
+
+    profiles[name] = profile
     save_profiles(profiles)
     console.print(f"[green]Added profile[/] [bold]{name}[/].")
 
@@ -178,6 +191,7 @@ def show(name: str = typer.Argument(..., help="Profile name.")) -> None:
     console.print(f"  git_name:   {profile.git_name or '—'}")
     console.print(f"  git_email:  {profile.git_email or '—'}")
     console.print(f"  host:       {profile.host or '—'}")
+    console.print(f"  hostname:   {profile.hostname or '—'}")
 
 
 @app.command("current")
@@ -230,31 +244,51 @@ def edit(
     git_name: Optional[str] = typer.Option(None, "--git-name", help="New git user.name ('' clears)."),
     git_email: Optional[str] = typer.Option(None, "--git-email", help="New git user.email ('' clears)."),
     host: Optional[str] = typer.Option(None, "--host", help="New host alias ('' clears)."),
+    hostname: Optional[str] = typer.Option(
+        None, "--hostname", help="New HostName ('' clears)."
+    ),
 ) -> None:
     """Edit fields of an existing profile."""
     profiles = load_profiles()
     if name not in profiles:
         raise _fail(f"no such profile: {name!r}")
-    profile = profiles[name]
 
+    # Build a candidate from the requested changes and validate *that*, leaving
+    # the stored profile untouched until the candidate is known-good.
+    updates: dict[str, str | None] = {}
     if key is not None:
-        key_path = expand_key_path(key)
-        try:
-            fsutil.require_safe_key_perms(key_path)
-        except FileNotFoundError:
-            raise _fail(f"key not found: {key_path}")
-        except fsutil.UnsafePermissionsError as exc:
-            raise _fail(str(exc))
-        profile.key = key
+        updates["key"] = key
     if git_name is not None:
-        profile.git_name = git_name or None
+        updates["git_name"] = git_name or None
     if git_email is not None:
-        profile.git_email = git_email or None
+        updates["git_email"] = git_email or None
     if host is not None:
-        profile.host = host or None
+        updates["host"] = host or None
+    if hostname is not None:
+        updates["hostname"] = hostname or None
 
+    original = profiles[name]
+    candidate = replace(original, **updates)
+    try:
+        validate.validate_profile(candidate)
+    except validate.ValidationError as exc:
+        raise _fail(str(exc))
+
+    profiles[name] = candidate
     save_profiles(profiles)
     console.print(f"[green]Updated profile[/] [bold]{name}[/].")
+
+    # If we changed the *active* profile, the loaded key / git identity / ssh
+    # config still reflect its old definition. Clearing the active state keeps
+    # `current` honest (it no longer claims a stale truth) and the active-key
+    # bookkeeping in `switch` correct, until the user re-applies with a switch.
+    if candidate != original and load_state() == name:
+        save_state(None)
+        console.print(
+            f"[yellow]Note:[/] {name} was the active profile; its loaded key / "
+            f"identity / config are now stale. Run "
+            f"[bold]sshprofile switch {name}[/] to re-apply."
+        )
 
 
 @app.command("keys")
@@ -306,6 +340,11 @@ def doctor(
         if fsutil.is_group_or_world_accessible(key_path):
             problems.append((key_path, "key", fsutil.FILE_MODE))
 
+    # The tool's own config directory (holds profiles.toml / state.toml).
+    tool_dir = config_dir()
+    if tool_dir.is_dir() and fsutil.is_group_or_world_accessible(tool_dir):
+        problems.append((tool_dir, "config dir", fsutil.DIR_MODE))
+
     if not problems:
         console.print("[green]All clear[/] — no group/world-accessible keys or config.")
         return
@@ -347,55 +386,134 @@ def switch(
     key_path = expand_key_path(profile.key)
     scope = "local" if local else "global"
 
-    # Validate the key up front (existence + safe permissions).
+    # Validate the stored profile before touching anything. This also catches a
+    # legacy profile saved with only half a git identity, or an unsafe key.
     try:
-        fsutil.require_safe_key_perms(key_path)
-    except FileNotFoundError:
-        raise _fail(f"key not found: {key_path}")
-    except fsutil.UnsafePermissionsError as exc:
+        validate.validate_profile(profile)
+    except validate.ValidationError as exc:
         raise _fail(str(exc))
 
-    if scope == "local" and not gitident.is_inside_work_tree():
-        raise _fail("--local requires being inside a git repository")
+    if scope == "local":
+        try:
+            inside_repo = gitident.is_inside_work_tree()
+        except gitident.GitError as exc:
+            raise _fail(str(exc))
+        if not inside_repo:
+            raise _fail("--local requires being inside a git repository")
 
-    # Compute planned changes (used for both dry-run preview and the summary).
+    # Compute planned changes before any mutation, so a refusal (e.g. a
+    # multi-alias Host block) aborts cleanly with nothing changed.
     cur_name, cur_email = gitident.get_identity(scope)
-    config_diff = _config_diff(profile)
+    try:
+        config_diff = _config_diff(profile)
+    except (ssh_config.MultiAliasError, validate.ValidationError) as exc:
+        raise _fail(str(exc))
+    except OSError as exc:
+        raise _fail(f"cannot read {ssh_config_path()}: {exc}")
 
     if dry_run:
         _print_plan(profile, scope, key_path, cur_name, cur_email, config_diff)
         return
 
-    # 1. Remove the previously active profile's key from the agent.
-    previous = load_state()
-    if not no_remove_old and previous and previous != name:
-        profiles = load_profiles()
-        if previous in profiles:
-            agent.remove_key(expand_key_path(profiles[previous].key))
+    # Remember which profile is active now, before we overwrite the state file.
+    previous_active = load_state()
+    identity_changed = bool(profile.git_name or profile.git_email)
 
-    # 2. Load this profile's key.
-    try:
-        agent.add_key(key_path)
-    except agent.AgentError as exc:
-        raise _fail(f"ssh-add failed: {exc}")
+    # If the previously active profile uses this very same key, it was already
+    # loaded in the agent before this switch. We must neither remove it during a
+    # rollback nor drop it as "the old key" afterwards.
+    prev_key_path = None
+    if previous_active:
+        prev_profile = load_profiles().get(previous_active)
+        if prev_profile is not None:
+            prev_key_path = expand_key_path(prev_profile.key)
+    key_already_active = (
+        prev_key_path is not None
+        and prev_key_path.resolve() == key_path.resolve()
+    )
 
-    # 3. Set git identity (if the profile defines one).
-    if profile.git_name or profile.git_email:
+    # Preflight: if this profile sets a git identity, make sure git is usable
+    # *before* we touch the agent, so a missing git can't leave a key loaded with
+    # no identity applied.
+    if identity_changed:
         try:
-            gitident.set_identity(profile.git_name, profile.git_email, scope=scope)
+            gitident.ensure_available()
         except gitident.GitError as exc:
             raise _fail(str(exc))
 
-    # 4. Ensure the associated Host block exists in ~/.ssh/config.
-    if profile.host:
-        _apply_config(profile)
+    # Snapshot the SSH config so we can undo our edit if a later step fails.
+    config_path = ssh_config_path()
+    try:
+        old_config_text = (
+            config_path.read_text(encoding="utf-8")
+            if profile.host and config_path.exists()
+            else None
+        )
+    except OSError as exc:
+        raise _fail(f"cannot read {config_path}: {exc}")
 
-    # 5. Record the active profile.
-    save_state(name)
+    # Apply with compensation: each forward step pushes an undo action, and if a
+    # later step fails we roll the applied ones back so a switch is all-or-nothing.
+    # The previous profile's key is dropped only at the very end, once everything
+    # else has succeeded.
+    rollbacks: list = []
+    try:
+        agent.add_key(key_path)
+        if not key_already_active:
+            rollbacks.append(lambda: agent.remove_key(key_path))
+
+        if identity_changed:
+            gitident.set_identity(profile.git_name, profile.git_email, scope=scope)
+            rollbacks.append(
+                lambda: gitident.restore_identity(cur_name, cur_email, scope=scope)
+            )
+
+        if profile.host:
+            _apply_config(profile)
+            rollbacks.append(lambda: _restore_config(old_config_text))
+
+        save_state(name)
+    except (
+        agent.AgentError,
+        gitident.GitError,
+        ssh_config.MultiAliasError,
+        validate.ValidationError,
+        OSError,
+    ) as exc:
+        for undo in reversed(rollbacks):
+            try:
+                undo()
+            except Exception:
+                pass
+        if isinstance(exc, agent.AgentError):
+            raise _fail(f"ssh-add failed: {exc}")
+        if isinstance(exc, OSError):
+            raise _fail(f"failed to update files (changes rolled back): {exc}")
+        raise _fail(str(exc))
+
+    # Everything succeeded: now drop the previously active profile's key -- but
+    # not if it is the same key this profile just activated.
+    if (
+        not no_remove_old
+        and previous_active
+        and previous_active != name
+        and not key_already_active
+    ):
+        profiles = load_profiles()
+        if previous_active in profiles:
+            agent.remove_key(expand_key_path(profiles[previous_active].key))
 
     console.print(f"[green]Switched to[/] [bold]{name}[/].")
     console.print(f"  key:          {key_path}")
-    console.print(f"  git identity: {profile.git_name or '—'} <{profile.git_email or '—'}> ({scope})")
+    if identity_changed:
+        console.print(
+            f"  git identity: {profile.git_name} <{profile.git_email}> ({scope})"
+        )
+    else:
+        console.print(
+            f"  git identity: [yellow]unchanged[/] — still "
+            f"{cur_name or '—'} <{cur_email or '—'}> ({scope})"
+        )
     if profile.host:
         console.print(f"  ssh host:     {profile.host}")
 
@@ -413,7 +531,10 @@ def _config_diff(profile: Profile) -> Optional[list[str]]:
     old_text = path.read_text(encoding="utf-8") if path.exists() else ""
     config = ssh_config.parse(old_text)
     ssh_config.upsert_host(
-        config, profile.host, identity_file=str(expand_key_path(profile.key))
+        config,
+        profile.host,
+        hostname=profile.hostname,
+        identity_file=str(expand_key_path(profile.key)),
     )
     new_text = config.render()
     if old_text == new_text:
@@ -433,10 +554,23 @@ def _apply_config(profile: Profile) -> None:
     path = ssh_config_path()
     config = ssh_config.load(path)
     changed = ssh_config.upsert_host(
-        config, profile.host, identity_file=str(expand_key_path(profile.key))
+        config,
+        profile.host,
+        hostname=profile.hostname,
+        identity_file=str(expand_key_path(profile.key)),
     )
     if changed:
         ssh_config.write(path, config)
+
+
+def _restore_config(old_text: Optional[str]) -> None:
+    """Undo an SSH config write: restore the prior contents, or remove the file
+    if it did not exist before. Best-effort (used during switch rollback)."""
+    path = ssh_config_path()
+    if old_text is None:
+        path.unlink(missing_ok=True)
+    else:
+        fsutil.atomic_write(path, old_text)
 
 
 def _print_plan(
@@ -453,7 +587,12 @@ def _print_plan(
         console.print(
             f"  • set git identity ({scope}): "
             f"{cur_name or '—'} <{cur_email or '—'}>  →  "
-            f"{profile.git_name or '—'} <{profile.git_email or '—'}>"
+            f"{profile.git_name} <{profile.git_email}>"
+        )
+    else:
+        console.print(
+            f"  • git identity: [yellow]leave unchanged[/] — still "
+            f"{cur_name or '—'} <{cur_email or '—'}> ({scope})"
         )
     if profile.host:
         if config_diff:
