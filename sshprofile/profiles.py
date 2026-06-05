@@ -1,0 +1,111 @@
+"""Profile registry and active-profile state.
+
+Profiles live in ``profiles.toml`` and the name of the active profile lives in
+``state.toml``, both under ``~/.config/sshprofile`` (honoring
+``XDG_CONFIG_HOME`` when set). Reading uses the stdlib ``tomllib``; writing uses
+``tomli_w`` and always goes through :func:`fsutil.atomic_write` so the files end
+up ``600`` inside a ``700`` directory.
+
+A profile only ever *references* a private key by path -- key bytes are never
+read or stored here.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+import tomli_w
+
+from . import fsutil
+
+
+@dataclass
+class Profile:
+    """A named bundle: key path + optional git identity + optional host alias."""
+
+    name: str
+    key: str
+    git_name: str | None = None
+    git_email: str | None = None
+    host: str | None = None
+
+    def to_table(self) -> dict[str, str]:
+        """Serialize to a TOML table (omitting unset optional fields)."""
+        table: dict[str, str] = {"key": self.key}
+        if self.git_name is not None:
+            table["git_name"] = self.git_name
+        if self.git_email is not None:
+            table["git_email"] = self.git_email
+        if self.host is not None:
+            table["host"] = self.host
+        return table
+
+
+def config_dir() -> Path:
+    """Return the sshprofile config directory, honoring ``XDG_CONFIG_HOME``."""
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg) if xdg else Path.home() / ".config"
+    return base / "sshprofile"
+
+
+def profiles_path() -> Path:
+    return config_dir() / "profiles.toml"
+
+
+def state_path() -> Path:
+    return config_dir() / "state.toml"
+
+
+def expand_key_path(key: str) -> Path:
+    """Expand ``~`` and environment variables in a stored key path."""
+    return Path(os.path.expandvars(os.path.expanduser(key)))
+
+
+def load_profiles() -> dict[str, Profile]:
+    """Load all profiles keyed by name. Returns ``{}`` if the file is absent."""
+    path = profiles_path()
+    if not path.exists():
+        return {}
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    raw = data.get("profiles", {})
+    profiles: dict[str, Profile] = {}
+    for name, table in raw.items():
+        profiles[name] = Profile(
+            name=name,
+            key=table["key"],
+            git_name=table.get("git_name"),
+            git_email=table.get("git_email"),
+            host=table.get("host"),
+        )
+    return profiles
+
+
+def save_profiles(profiles: dict[str, Profile]) -> None:
+    """Persist the profile registry atomically with safe permissions."""
+    fsutil.ensure_dir(config_dir())
+    document = {"profiles": {name: p.to_table() for name, p in profiles.items()}}
+    fsutil.atomic_write(profiles_path(), tomli_w.dumps(document))
+
+
+def load_state() -> str | None:
+    """Return the active profile name, or ``None`` if none is set."""
+    path = state_path()
+    if not path.exists():
+        return None
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    active = data.get("active")
+    return active if isinstance(active, str) and active else None
+
+
+def save_state(name: str | None) -> None:
+    """Record (or clear) the active profile name."""
+    fsutil.ensure_dir(config_dir())
+    document: dict[str, str] = {}
+    if name is not None:
+        document["active"] = name
+    fsutil.atomic_write(state_path(), tomli_w.dumps(document))

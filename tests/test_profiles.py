@@ -1,0 +1,67 @@
+"""Tests for the profile registry and active-profile state."""
+
+import os
+import stat
+
+import pytest
+
+from sshprofile import profiles
+
+
+@pytest.fixture
+def config_home(tmp_path, monkeypatch):
+    """Point XDG_CONFIG_HOME at a temp dir so we never touch the real config."""
+    home = tmp_path / "xdg"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
+    return home
+
+
+def test_config_dir_honors_xdg(config_home):
+    assert profiles.config_dir() == config_home / "sshprofile"
+
+
+def test_save_and_load_round_trip(config_home):
+    registry = {
+        "work": profiles.Profile(
+            name="work",
+            key="~/.ssh/id_work",
+            git_name="Jane Dev",
+            git_email="jane@company.com",
+            host="github.com-work",
+        ),
+        "personal": profiles.Profile(name="personal", key="~/.ssh/id_ed25519"),
+    }
+    profiles.save_profiles(registry)
+
+    loaded = profiles.load_profiles()
+    assert set(loaded) == {"work", "personal"}
+    assert loaded["work"] == registry["work"]
+    # Optional fields omitted when unset.
+    assert loaded["personal"].git_name is None
+    assert loaded["personal"].host is None
+
+
+def test_saved_files_have_safe_perms(config_home):
+    profiles.save_profiles({"a": profiles.Profile(name="a", key="~/.ssh/k")})
+    profiles.save_state("a")
+    assert stat.S_IMODE(os.stat(profiles.profiles_path()).st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(profiles.state_path()).st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(profiles.config_dir()).st_mode) == 0o700
+
+
+def test_load_missing_returns_empty(config_home):
+    assert profiles.load_profiles() == {}
+    assert profiles.load_state() is None
+
+
+def test_state_round_trip_and_clear(config_home):
+    profiles.save_state("work")
+    assert profiles.load_state() == "work"
+    profiles.save_state(None)
+    assert profiles.load_state() is None
+
+
+def test_expand_key_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    expanded = profiles.expand_key_path("~/.ssh/id_demo")
+    assert str(expanded) == str(tmp_path / ".ssh" / "id_demo")
