@@ -111,9 +111,10 @@ def validate_profile(profile: "Profile") -> None:
     if profile.host is not None:
         validate_host_alias(profile.host)
         # With a host, the key path becomes an IdentityFile in the config block,
-        # where a literal double quote can't be represented. Catch it now (on
-        # add/edit) instead of only when `switch` tries to write the block.
-        if '"' in profile.key:
+        # where a literal double quote can't be represented. Check the *expanded*
+        # path (a stored ~ or $VAR may resolve to one containing a quote), and
+        # catch it now on add/edit instead of only when `switch` writes the block.
+        if '"' in str(expand_key_path(profile.key)):
             raise ValidationError(
                 "key path contains a double quote, which can't be written to a "
                 "host block; use a path without it or drop --host"

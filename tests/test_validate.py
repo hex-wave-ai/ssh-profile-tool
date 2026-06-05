@@ -144,6 +144,21 @@ def test_validate_profile_rejects_double_quote_key_only_with_host(tmp_path):
     validate.validate_profile(Profile(name="x", key=str(key)))  # no raise
 
 
+def test_validate_profile_quote_check_uses_expanded_path(tmp_path, monkeypatch):
+    weird = tmp_path / 'we"ird'
+    weird.mkdir()
+    key = weird / "id"
+    key.write_text("x")
+    os.chmod(key, 0o600)
+    monkeypatch.setenv("KDIR", str(weird))
+
+    # The stored string has no quote — it only appears after $VAR expansion.
+    profile = Profile(name="x", key="$KDIR/id", host="github.com-x")
+    assert '"' not in profile.key
+    with pytest.raises(validate.ValidationError):
+        validate.validate_profile(profile)
+
+
 def test_validate_profile_hostname_requires_host(good_key):
     profile = Profile(name="work", key=str(good_key), hostname="github.com")
     with pytest.raises(validate.ValidationError):
