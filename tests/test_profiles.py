@@ -67,6 +67,30 @@ def test_load_missing_returns_empty(config_home):
     assert profiles.load_state() is None
 
 
+def test_load_profiles_corrupt_toml_raises_config_error(config_home):
+    cfg = profiles.config_dir()
+    cfg.mkdir(parents=True)
+    (cfg / "profiles.toml").write_text("this is not valid = [[[ toml")
+    with pytest.raises(profiles.ConfigError):
+        profiles.load_profiles()
+
+
+def test_load_profiles_missing_key_raises_config_error(config_home):
+    cfg = profiles.config_dir()
+    cfg.mkdir(parents=True)
+    (cfg / "profiles.toml").write_text("[profiles.work]\ngit_name = 'x'\n")
+    with pytest.raises(profiles.ConfigError):
+        profiles.load_profiles()
+
+
+def test_load_state_corrupt_toml_raises_config_error(config_home):
+    cfg = profiles.config_dir()
+    cfg.mkdir(parents=True)
+    (cfg / "state.toml").write_text("active = [[[")
+    with pytest.raises(profiles.ConfigError):
+        profiles.load_state()
+
+
 def test_state_round_trip_and_clear(config_home):
     profiles.save_state("work")
     assert profiles.load_state() == "work"

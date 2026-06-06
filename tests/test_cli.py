@@ -6,6 +6,7 @@ commands that don't mutate external state (notably `switch --dry-run`).
 """
 
 import os
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -45,6 +46,17 @@ def _add_work(env):
             "--host", "github.com-work",
         ],
     )
+
+
+def test_corrupt_profiles_toml_friendly_error(env, monkeypatch, capsys):
+    cfg = profiles.config_dir()
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "profiles.toml").write_text("garbage = [[[")
+    monkeypatch.setattr(sys, "argv", ["sshprofile", "list"])
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main()
+    assert excinfo.value.code == 1
+    assert "profiles.toml" in capsys.readouterr().err  # friendly, not a traceback
 
 
 def test_add_and_list(env):

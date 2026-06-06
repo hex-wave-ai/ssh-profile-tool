@@ -19,6 +19,7 @@ from rich.table import Table
 
 from . import agent, fsutil, gitident, ssh_config, validate
 from .profiles import (
+    ConfigError,
     Profile,
     config_dir,
     expand_key_path,
@@ -630,7 +631,13 @@ def _print_plan(
 
 
 def main() -> None:
-    app()
+    # A corrupt profiles.toml / state.toml surfaces as a friendly message rather
+    # than a raw TOML parser traceback.
+    try:
+        app()
+    except ConfigError as exc:
+        err_console.print(f"[bold red]error:[/] {exc}")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

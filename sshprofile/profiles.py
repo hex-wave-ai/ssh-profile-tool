@@ -22,6 +22,10 @@ import tomli_w
 from . import fsutil
 
 
+class ConfigError(Exception):
+    """Raised when ``profiles.toml`` / ``state.toml`` is malformed or unreadable."""
+
+
 @dataclass
 class Profile:
     """A named bundle: key path + optional git identity + optional host alias."""
@@ -91,11 +95,22 @@ def load_profiles() -> dict[str, Profile]:
     path = profiles_path()
     if not path.exists():
         return {}
-    with path.open("rb") as fh:
-        data = tomllib.load(fh)
+    try:
+        with path.open("rb") as fh:
+            data = tomllib.load(fh)
+    except (tomllib.TOMLDecodeError, OSError) as exc:
+        raise ConfigError(f"cannot read {path}: {exc}") from exc
+
     raw = data.get("profiles", {})
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{path}: [profiles] must be a table")
+
     profiles: dict[str, Profile] = {}
     for name, table in raw.items():
+        if not isinstance(table, dict):
+            raise ConfigError(f"{path}: profile {name!r} must be a table")
+        if "key" not in table:
+            raise ConfigError(f"{path}: profile {name!r} is missing required 'key'")
         profiles[name] = Profile(
             name=name,
             key=table["key"],
@@ -120,8 +135,11 @@ def load_state() -> str | None:
     path = state_path()
     if not path.exists():
         return None
-    with path.open("rb") as fh:
-        data = tomllib.load(fh)
+    try:
+        with path.open("rb") as fh:
+            data = tomllib.load(fh)
+    except (tomllib.TOMLDecodeError, OSError) as exc:
+        raise ConfigError(f"cannot read {path}: {exc}") from exc
     active = data.get("active")
     return active if isinstance(active, str) and active else None
 
