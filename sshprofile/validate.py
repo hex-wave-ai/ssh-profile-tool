@@ -93,6 +93,10 @@ def validate_git_identity(git_name: str | None, git_email: str | None) -> None:
     Setting only one would leave the other field inherited from whatever profile
     was active before -- exactly the mixed-identity bug this tool exists to avoid.
     """
+    # An empty/whitespace-only value is malformed: "unset" must be None, not "".
+    for field, value in (("git_name", git_name), ("git_email", git_email)):
+        if value is not None and not value.strip():
+            raise ValidationError(f"{field} must not be empty (omit it instead)")
     if (git_name is None) != (git_email is None):
         raise ValidationError(
             "git identity must set both git_name and git_email, or neither "

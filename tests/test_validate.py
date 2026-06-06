@@ -98,6 +98,12 @@ def test_validate_git_identity_partial_rejected(name, email):
         validate.validate_git_identity(name, email)
 
 
+@pytest.mark.parametrize("name,email", [("", "jane@co.dev"), ("Jane", ""), ("", ""), (" ", "x@y")])
+def test_validate_git_identity_rejects_empty(name, email):
+    with pytest.raises(validate.ValidationError):
+        validate.validate_git_identity(name, email)
+
+
 # --- whole profile -------------------------------------------------------- #
 
 

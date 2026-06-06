@@ -285,6 +285,26 @@ def test_add_rejects_key_with_newline(env):
     assert result.exit_code == 1
 
 
+def test_add_partial_empty_identity_rejected(env):
+    # --git-name "" is treated as unset -> leaves a partial identity -> rejected.
+    result = runner.invoke(
+        app,
+        ["add", "p", "--key", str(env.key), "--git-name", "", "--git-email", "x@y.dev"],
+    )
+    assert result.exit_code == 1
+    assert "p" not in profiles.load_profiles()
+
+
+def test_add_both_empty_identity_means_none(env):
+    result = runner.invoke(
+        app,
+        ["add", "p", "--key", str(env.key), "--git-name", "", "--git-email", ""],
+    )
+    assert result.exit_code == 0
+    p = profiles.load_profiles()["p"]
+    assert p.git_name is None and p.git_email is None
+
+
 def test_add_rejects_partial_identity(env):
     result = runner.invoke(
         app, ["add", "p", "--key", str(env.key), "--git-name", "Jane"]

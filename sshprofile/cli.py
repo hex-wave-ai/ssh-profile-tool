@@ -183,13 +183,14 @@ def add(
                 "real HostName for that alias (optional)", default=""
             ).strip() or None
 
+    # Treat an empty flag value (e.g. --git-name "") as "unset", matching `edit`.
     profile = Profile(
         name=name,
         key=normalize_key_for_storage(key),
-        git_name=git_name,
-        git_email=git_email,
-        host=host,
-        hostname=hostname,
+        git_name=git_name or None,
+        git_email=git_email or None,
+        host=host or None,
+        hostname=hostname or None,
     )
     try:
         validate.validate_profile(profile)
