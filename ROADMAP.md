@@ -36,7 +36,8 @@ or generates private key material.
   and, when `--hostname` is given, a `HostName` so the alias actually resolves.
 - `switch` is all-or-nothing: any failure rolls back the key, git identity, and
   config changes.
-- Friendly errors when `git` / `ssh-add` are missing; shell completion built in.
+- Friendly errors when `git` / `ssh-add` are missing or when
+  `profiles.toml` / `state.toml` is corrupt; shell completion built in.
 
 ## Planned
 
@@ -47,8 +48,6 @@ or generates private key material.
 - Full managed-block reconciliation: when `host`/`hostname` is cleared, remove
   the now-stale `HostName`/block from `~/.ssh/config` (today it is left for the
   user to clean up by hand).
-- Friendly errors for a hand-corrupted `profiles.toml` / `state.toml` (today a
-  malformed file surfaces a raw TOML parser traceback).
 
 ### v0.3 — key lifecycle
 - `keygen`: create a new `ed25519` key and a profile in one step.
