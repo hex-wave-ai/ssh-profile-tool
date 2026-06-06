@@ -101,14 +101,20 @@ sshprofile doctor --fix
 2. Adds this profile's key first (`ssh-add`; on macOS with `--apple-use-keychain`),
    and only after that succeeds removes the previously active profile's key
    (unless `--no-remove-old`) — so a failed switch never leaves you with no key.
-3. Sets git identity. By default the **global** `git config user.name/user.email`;
-   with `--local` it sets only the current repo (and refuses if you're not inside
-   one). Applied atomically — if the second field fails to write, the first is
-   rolled back, so you never end up with a half-changed, mixed identity.
-4. Ensures the associated `Host` block exists in `~/.ssh/config` (in place — never
-   duplicated), after backing the file up. Refuses if the alias shares a `Host`
-   line with other aliases, asking you to split it by hand.
+3. Sets git identity **if the profile defines one**. By default the **global**
+   `git config user.name/user.email`; with `--local` it sets only the current
+   repo (and refuses if you're not inside one). Applied atomically — if the
+   second field fails to write, the first is rolled back, so you never end up
+   with a half-changed, mixed identity. A profile without an identity leaves git
+   config untouched (`switch` reports `git identity: unchanged`).
+4. **Only if the profile sets a `host`:** ensures that `Host` block exists in
+   `~/.ssh/config` (in place — never duplicated), after backing the file up.
+   Refuses if the alias shares a `Host` line with other aliases. A profile with
+   no `host` never touches `~/.ssh/config` at all.
 5. Records the active profile in the state file.
+
+Each step is conditional on the matching field, so the only thing `switch`
+*always* does is load the key into `ssh-agent`.
 
 `--dry-run` prints exactly what each of these steps *would* do — including a diff
 of the `~/.ssh/config` change — and applies nothing.
@@ -156,6 +162,37 @@ block you maintain yourself.
 > registry but does **not** retroactively delete the block already written to
 > `~/.ssh/config` — remove or adjust it by hand. (Full managed-block
 > reconciliation is on the roadmap.)
+
+### Do you even need `host`?
+
+`host` is **optional**, and most people who already maintain `~/.ssh/config` by
+hand don't need it. SSH selects a key per host *statically* — that mapping lives
+in `~/.ssh/config` and never has to "switch". There are two common multi-key
+layouts:
+
+- **Alias per identity** (recommended, and likely what you already have): a
+  separate `Host` block per key —
+  ```ssh-config
+  Host github.com-work
+      IdentityFile ~/.ssh/id_work
+  Host github.com-personal
+      IdentityFile ~/.ssh/id_personal
+  ```
+  ssh picks the key from whichever alias your git remote uses, so the **keys
+  never need switching**. Here the only thing that genuinely changes per context
+  is your **git author identity** — so leave `host` unset and let `switch`
+  manage just the git identity (and the agent):
+  ```bash
+  sshprofile add work --key ~/.ssh/id_work --git-name "Jane" --git-email jane@work.dev
+  sshprofile switch work     # changes git identity only; ~/.ssh/config untouched
+  ```
+
+- **One shared `Host`, swapped key**: a single `Host github.com` whose active
+  `IdentityFile` you flip between identities. This is the one case where letting
+  `switch` rewrite the block (via `host`) earns its keep.
+
+In short: set `host` only if you want sshprofile to **own** a `Host` block;
+otherwise omit it and `switch` won't touch `~/.ssh/config`.
 
 ## Safety guarantees
 

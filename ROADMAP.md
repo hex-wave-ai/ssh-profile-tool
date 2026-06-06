@@ -45,6 +45,11 @@ or generates private key material.
 - `import`: scan an existing `~/.ssh/config` and key pairs into profiles.
 - `show`/`keys`: display key fingerprints (via `ssh-keygen -lf`, no private bytes).
 - `switch`: optional post-switch summary / `--quiet`.
+- `switch --no-config`: a git-identity-only switch that never touches
+  `~/.ssh/config`, even when the profile sets a `host`. Useful when you maintain
+  your SSH config by hand and only want sshprofile to flip the git author
+  identity (and agent). Today the equivalent is simply leaving `host` unset; this
+  flag makes the intent explicit per-invocation.
 - Full managed-block reconciliation: when `host`/`hostname` is cleared, remove
   the now-stale `HostName`/block from `~/.ssh/config` (today it is left for the
   user to clean up by hand).
