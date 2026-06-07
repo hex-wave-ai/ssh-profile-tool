@@ -1,5 +1,8 @@
 # sshprofile
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+
 A small, safe CLI for managing SSH keys and developer **profiles** (key + git
 identity + `~/.ssh/config` host blocks). Built for people who juggle work /
 personal / client identities and keep mixing up which key and which
@@ -17,12 +20,18 @@ The tool never reads, prints, copies, or logs private key contents. It deals in
 
 - **Python 3.11+** (uses the stdlib `tomllib` to read TOML)
 - `ssh-add` / `ssh-agent` and `git` on `PATH`
+- **macOS or Linux** — the tool relies on POSIX file permissions (`600`/`700`)
+  and the OpenSSH / `git` CLIs. Windows is not supported.
 
 ## Install
 
-Recommended: install as an isolated CLI with [pipx](https://pipx.pypa.io):
+Install as an isolated CLI with [pipx](https://pipx.pypa.io):
 
 ```bash
+# From the repository
+pipx install --python python3.11 git+https://github.com/hex-wave-ai/ssh-profile-tool
+
+# …or from a local clone
 pipx install --python python3.11 .
 ```
 
@@ -241,6 +250,8 @@ tests/
 - Generating new keys (`ssh-keygen`).
 - Remote/cloud sync of profiles.
 - GUI.
+
+These and other planned features are tracked in [ROADMAP.md](ROADMAP.md).
 
 ## License
 

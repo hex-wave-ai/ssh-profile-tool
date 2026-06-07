@@ -9,7 +9,7 @@ description = "A small, safe CLI for managing SSH keys and developer profiles (k
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-authors = [{ name = "sshprofile contributors" }]
+authors = [{ name = "Dmytro Nakonechniy", email = "nakonechniy10@gmail.com" }]
 keywords = ["ssh", "git", "cli", "ssh-config", "ssh-agent", "developer-tools"]
 classifiers = [
     "Environment :: Console",
@@ -32,7 +32,9 @@ dev = ["pytest>=8.0"]
 sshprofile = "sshprofile.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/sshprofile/sshprofile"
+Homepage = "https://github.com/hex-wave-ai/ssh-profile-tool"
+Repository = "https://github.com/hex-wave-ai/ssh-profile-tool"
+Issues = "https://github.com/hex-wave-ai/ssh-profile-tool/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["sshprofile"]

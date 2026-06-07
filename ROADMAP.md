@@ -3,6 +3,9 @@
 `sshprofile` treats an SSH key, a git identity, and a `~/.ssh/config` host block
 as one switchable **profile**. This file tracks what's shipped and what's next.
 
+Have a request or found a bug? Please open an issue:
+<https://github.com/hex-wave-ai/ssh-profile-tool/issues>.
+
 ## v0.1 — shipped
 
 The current release is feature-complete for day-to-day use and covered by an
