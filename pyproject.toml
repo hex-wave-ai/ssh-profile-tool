@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sshprofile"
+version = "0.1.0"
+description = "A small, safe CLI for managing SSH keys and developer profiles (key + git identity + ~/.ssh/config host blocks)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Dmytro Nakonechniy", email = "nakonechniy10@gmail.com" }]
+keywords = ["ssh", "git", "cli", "ssh-config", "ssh-agent", "developer-tools"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.0",
+    "tomli-w>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+sshprofile = "sshprofile.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/hex-wave-ai/ssh-profile-tool"
+Repository = "https://github.com/hex-wave-ai/ssh-profile-tool"
+Issues = "https://github.com/hex-wave-ai/ssh-profile-tool/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sshprofile"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
