@@ -91,6 +91,53 @@ def test_load_state_corrupt_toml_raises_config_error(config_home):
         profiles.load_state()
 
 
+@pytest.mark.parametrize(
+    "bad_toml",
+    [
+        "[profiles.work]\nkey = 123\n",
+        "[profiles.work]\nkey = true\n",
+        "[profiles.work]\nkey = ['~/.ssh/id']\n",
+        "[profiles.work]\nkey = { path = '~/.ssh/id' }\n",
+        "[profiles.work]\nkey = '~/.ssh/id'\ngit_name = 42\n",
+        "[profiles.work]\nkey = '~/.ssh/id'\ngit_email = false\n",
+        "[profiles.work]\nkey = '~/.ssh/id'\nhost = ['github.com']\n",
+        "[profiles.work]\nkey = '~/.ssh/id'\nhostname = 99\n",
+        '[profiles.""]\nkey = "~/.ssh/id"\n',
+        '[profiles." work "]\nkey = "~/.ssh/id"\n',
+        '[profiles."bad\\nname"]\nkey = "~/.ssh/id"\n',
+    ],
+)
+def test_load_profiles_rejects_invalid_types_or_names(config_home, bad_toml):
+    cfg = profiles.config_dir()
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "profiles.toml").write_text(bad_toml)
+    with pytest.raises(profiles.ConfigError):
+        profiles.load_profiles()
+
+
+@pytest.mark.parametrize(
+    "bad_state",
+    [
+        "active = 123\n",
+        "active = true\n",
+        "active = ['work']\n",
+    ],
+)
+def test_load_state_rejects_non_string_active(config_home, bad_state):
+    cfg = profiles.config_dir()
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "state.toml").write_text(bad_state)
+    with pytest.raises(profiles.ConfigError):
+        profiles.load_state()
+
+
+def test_load_state_empty_string_returns_none(config_home):
+    cfg = profiles.config_dir()
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "state.toml").write_text('active = ""\n')
+    assert profiles.load_state() is None
+
+
 def test_state_round_trip_and_clear(config_home):
     profiles.save_state("work")
     assert profiles.load_state() == "work"
