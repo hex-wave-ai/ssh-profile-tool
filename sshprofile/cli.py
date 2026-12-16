@@ -17,7 +17,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from . import agent, fsutil, gitident, ssh_config, validate
+from . import __version__, agent, fsutil, gitident, ssh_config, validate
 from .profiles import (
     ConfigError,
     Profile,
@@ -38,6 +38,31 @@ app = typer.Typer(
 
 console = Console()
 err_console = Console(stderr=True)
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"sshprofile {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _root(
+    ctx: typer.Context,
+    version: bool = typer.Option(
+        False,
+        "--version",
+        "-V",
+        help="Show the installed version and exit.",
+        callback=_version_callback,
+        is_eager=True,
+    ),
+) -> None:
+    """Manage SSH keys and developer profiles (key + git identity + ssh config)."""
+    if ctx.invoked_subcommand is None:
+        typer.echo(ctx.get_help())
+        raise typer.Exit(code=2)
+
 
 # Files in ~/.ssh that are never private keys.
 _NON_KEY_NAMES = {"config", "authorized_keys", "known_hosts", "environment", "rc"}

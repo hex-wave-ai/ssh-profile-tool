@@ -7,15 +7,37 @@ commands that don't mutate external state (notably `switch --dry-run`).
 
 import os
 import sys
+import tomllib
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
 
-from sshprofile import agent, cli, gitident, profiles
+from sshprofile import __version__, agent, cli, gitident, profiles
 from sshprofile.cli import app
 
 runner = CliRunner()
+
+
+@pytest.mark.parametrize("flag", ["--version", "-V"])
+def test_version_flag(flag):
+    result = runner.invoke(app, [flag])
+    assert result.exit_code == 0, result.output
+    assert result.output.strip() == f"sshprofile {__version__}"
+
+
+def test_version_matches_pyproject():
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    with pyproject.open("rb") as fh:
+        project = tomllib.load(fh)["project"]
+    assert project["version"] == __version__
+
+
+def test_no_args_still_shows_help():
+    result = runner.invoke(app, [])
+    assert result.exit_code == 2
+    assert "--version" in result.output
 
 
 @pytest.fixture
