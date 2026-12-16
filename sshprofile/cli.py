@@ -435,8 +435,19 @@ def switch(
     no_remove_old: bool = typer.Option(
         False, "--no-remove-old", help="Keep the previous profile's key in the agent."
     ),
+    quiet: bool = typer.Option(
+        False,
+        "--quiet",
+        "-q",
+        help="Print nothing on success (errors still go to stderr).",
+    ),
 ) -> None:
     """Activate a profile: load its key, set git identity, update ssh config."""
+    # --dry-run exists only to print the plan, so a quiet dry run is a mistake.
+    # Refuse it before anything else, so nothing is looked up or changed.
+    if dry_run and quiet:
+        raise _fail("--dry-run and --quiet cannot be used together")
+
     profile = _require_profile(name)
     key_path = expand_key_path(profile.key)
     scope = "local" if local else "global"
@@ -556,6 +567,9 @@ def switch(
         profiles = load_profiles()
         if previous_active in profiles:
             agent.remove_key(expand_key_path(profiles[previous_active].key))
+
+    if quiet:
+        return
 
     console.print(f"[green]Switched to[/] [bold]{name}[/].")
     console.print(f"  key:          {key_path}")

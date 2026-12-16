@@ -25,7 +25,7 @@ or generates private key material.
 | `edit` | Change profile fields (clears active state if it was active) |
 | `keys` | List private keys under `~/.ssh` (no contents read) |
 | `doctor [--fix]` | Audit/repair permissions on `~/.ssh`, its config, and the tool's own dir |
-| `switch [--local/--global] [--dry-run] [--no-remove-old]` | Atomically load the key, set git identity, and update the host block |
+| `switch [--local/--global] [--dry-run] [--no-remove-old] [--quiet]` | Atomically load the key, set git identity, and update the host block |
 
 **Safety guarantees (enforced + tested)**
 
@@ -47,7 +47,6 @@ or generates private key material.
 ### v0.2 — quality of life
 - `import`: scan an existing `~/.ssh/config` and key pairs into profiles.
 - `show`/`keys`: display key fingerprints (via `ssh-keygen -lf`, no private bytes).
-- `switch`: optional post-switch summary / `--quiet`.
 - `switch --no-config`: a git-identity-only switch that never touches
   `~/.ssh/config`, even when the profile sets a `host`. Useful when you maintain
   your SSH config by hand and only want sshprofile to flip the git author

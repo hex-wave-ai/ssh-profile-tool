@@ -101,6 +101,11 @@ sshprofile switch work --dry-run
 # Switch context (key + git identity + config)
 sshprofile switch work
 
+# Switch silently, e.g. from a shell startup file or a hook: nothing is printed
+# on success, errors still go to stderr with exit code 1 (can't be combined
+# with --dry-run)
+sshprofile switch work --quiet   # or -q
+
 # Who am I right now?
 sshprofile current
 
