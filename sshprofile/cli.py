@@ -63,6 +63,7 @@ def _root(
         typer.echo(ctx.get_help())
         raise typer.Exit(code=2)
 
+
 # Files in ~/.ssh that are never private keys.
 _NON_KEY_NAMES = {"config", "authorized_keys", "known_hosts", "environment", "rc"}
 _NON_KEY_SUFFIXES = (".pub", ".bak", ".tmp", ".old", ".ds_store")
