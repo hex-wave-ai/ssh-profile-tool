@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `switch --quiet` / `-q`: print nothing on success, for shell startup files,
+  hooks and scripts. Errors still go to stderr with exit code 1. It can't be
+  combined with `--dry-run`.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

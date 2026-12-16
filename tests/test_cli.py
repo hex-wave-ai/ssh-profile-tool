@@ -164,6 +164,65 @@ def test_switch_unknown_profile(env):
     assert "no such profile" in result.output
 
 
+def _fake_switch_side_effects(monkeypatch):
+    """Stub out ssh-agent and git so a real (non-dry-run) switch stays isolated."""
+    monkeypatch.setattr(agent, "add_key", lambda k: None)
+    monkeypatch.setattr(agent, "remove_key", lambda k: None)
+    monkeypatch.setattr(gitident, "ensure_available", lambda: None)
+    monkeypatch.setattr(gitident, "set_identity", lambda *a, **k: None)
+
+
+@pytest.mark.parametrize("flag", ["--quiet", "-q"])
+def test_switch_quiet_prints_nothing_on_success(env, monkeypatch, flag):
+    _add_work(env)
+    _fake_switch_side_effects(monkeypatch)
+
+    result = runner.invoke(app, ["switch", "work", flag])
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ""
+    assert result.stderr == ""
+    # Quiet only hides the summary: the switch itself still happened.
+    assert profiles.load_state() == "work"
+    assert "IdentityFile" in (env.ssh / "config").read_text()
+
+
+def test_switch_quiet_still_reports_unknown_profile_on_stderr(env):
+    result = runner.invoke(app, ["switch", "nope", "--quiet"])
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "no such profile" in result.stderr
+
+
+def test_switch_quiet_still_reports_ssh_add_failure_on_stderr(env, monkeypatch):
+    _add_work(env)
+    _fake_switch_side_effects(monkeypatch)
+
+    def failing_add_key(key):
+        raise agent.AgentError("agent refused operation")
+
+    monkeypatch.setattr(agent, "add_key", failing_add_key)
+
+    result = runner.invoke(app, ["switch", "work", "-q"])
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "ssh-add failed: agent refused operation" in result.stderr
+    assert profiles.load_state() is None
+
+
+@pytest.mark.parametrize("profile", ["work", "nope"])
+def test_switch_refuses_dry_run_with_quiet(env, profile):
+    _add_work(env)
+
+    result = runner.invoke(app, ["switch", profile, "--dry-run", "--quiet"])
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    # Reported before the profile is even looked up, so an unknown profile
+    # gets the same message.
+    assert "--dry-run and --quiet cannot be used together" in result.stderr
+    assert profiles.load_state() is None
+    assert not (env.ssh / "config").exists()
+
+
 def test_rename_and_edit(env):
     _add_work(env)
 
