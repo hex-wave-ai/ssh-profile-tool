@@ -159,8 +159,10 @@ def add(
     """Add a new profile (interactive when flags are omitted)."""
     if name is None:
         name = typer.prompt("Profile name").strip()
-    if not name:
-        raise _fail("profile name must not be empty")
+    try:
+        validate.validate_profile_name(name)
+    except validate.ValidationError as exc:
+        raise _fail(str(exc)) from exc
 
     profiles = load_profiles()
     if name in profiles and not force:
@@ -265,6 +267,10 @@ def rename(
     new: str = typer.Argument(..., help="New profile name."),
 ) -> None:
     """Rename a profile without recreating it."""
+    try:
+        validate.validate_profile_name(new)
+    except validate.ValidationError as exc:
+        raise _fail(str(exc)) from exc
     profiles = load_profiles()
     if old not in profiles:
         raise _fail(f"no such profile: {old!r}")

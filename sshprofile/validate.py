@@ -44,6 +44,18 @@ def ensure_no_control_chars(value: str, field: str) -> None:
             )
 
 
+def validate_profile_name(name: str) -> None:
+    """A profile name must be a non-empty string with no control characters
+    or surrounding whitespace."""
+    if not name or not name.strip():
+        raise ValidationError("profile name must not be empty")
+    ensure_no_control_chars(name, "profile name")
+    if name != name.strip():
+        raise ValidationError(
+            f"profile name {name!r} must not have leading or trailing whitespace"
+        )
+
+
 def validate_host_alias(host: str) -> None:
     """A host alias must be a single concrete token (one alias, no patterns)."""
     if not host:
@@ -110,6 +122,7 @@ def validate_git_identity(git_name: str | None, git_email: str | None) -> None:
 
 def validate_profile(profile: "Profile") -> None:
     """Run every check against a fully-formed profile."""
+    validate_profile_name(profile.name)
     validate_key_path(profile.key)
     validate_git_identity(profile.git_name, profile.git_email)
     if profile.host is not None:

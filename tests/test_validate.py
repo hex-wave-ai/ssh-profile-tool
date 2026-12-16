@@ -29,6 +29,41 @@ def test_ensure_no_control_chars_allows_normal():
     validate.ensure_no_control_chars("github.com-work", "field")  # no raise
 
 
+# --- profile name --------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("good", ["work", "client-acme", "personal_2.0", "my profile"])
+def test_validate_profile_name_accepts_valid(good):
+    validate.validate_profile_name(good)  # no raise
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "",
+        "   ",
+        " work",
+        "work ",
+        "work\nevil",
+        "work\revil",
+        "work\tevil",
+        "work\x00evil",
+        "work\x1b[31m",
+        "work\x7fevil",
+    ],
+)
+def test_validate_profile_name_rejects_invalid(bad):
+    with pytest.raises(validate.ValidationError):
+        validate.validate_profile_name(bad)
+
+
+def test_validate_profile_rejects_invalid_name(good_key):
+    with pytest.raises(validate.ValidationError):
+        validate.validate_profile(Profile(name="", key=str(good_key)))
+    with pytest.raises(validate.ValidationError):
+        validate.validate_profile(Profile(name="bad\nname", key=str(good_key)))
+
+
 # --- host alias ----------------------------------------------------------- #
 
 

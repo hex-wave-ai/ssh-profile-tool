@@ -64,6 +64,42 @@ def test_corrupt_profiles_toml_friendly_error(env, monkeypatch, capsys):
     assert "profiles.toml" in capsys.readouterr().err  # friendly, not a traceback
 
 
+def test_non_string_fields_in_toml_surface_friendly_error(env, monkeypatch, capsys):
+    cfg = profiles.config_dir()
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "profiles.toml").write_text("[profiles.work]\nkey = 123\n")
+    monkeypatch.setattr(sys, "argv", ["sshprofile", "list"])
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main()
+    assert excinfo.value.code == 1
+    err = capsys.readouterr().err
+    assert "must be a string" in err
+
+    # Fix profiles.toml, break state.toml with non-string active value.
+    (cfg / "profiles.toml").write_text(f'[profiles.work]\nkey = "{env.key}"\n')
+    (cfg / "state.toml").write_text("active = 42\n")
+    monkeypatch.setattr(sys, "argv", ["sshprofile", "current"])
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main()
+    assert excinfo.value.code == 1
+    assert "must be a string" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("bad_name", ["", "   ", " work", "work\nevil", "work\x1b[31m"])
+def test_add_and_rename_reject_invalid_profile_names(env, bad_name):
+    result = runner.invoke(app, ["add", bad_name, "--key", str(env.key)])
+    assert result.exit_code == 1
+    assert profiles.load_profiles() == {}
+
+    _add_work(env)
+    profiles.save_state("work")
+    result = runner.invoke(app, ["rename", "work", bad_name])
+    assert result.exit_code == 1
+    assert set(profiles.load_profiles()) == {"work"}
+    assert profiles.load_state() == "work"
+    runner.invoke(app, ["remove", "work"])
+
+
 def test_add_and_list(env):
     result = _add_work(env)
     assert result.exit_code == 0, result.output

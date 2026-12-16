@@ -90,6 +90,13 @@ def normalize_key_for_storage(key: str) -> str:
     return os.path.abspath(expanded)
 
 
+_OPTIONAL_PROFILE_FIELDS = ("git_name", "git_email", "host", "hostname")
+
+
+def _has_control_chars(value: str) -> bool:
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value)
+
+
 def load_profiles() -> dict[str, Profile]:
     """Load all profiles keyed by name. Returns ``{}`` if the file is absent."""
     path = profiles_path()
@@ -107,17 +114,38 @@ def load_profiles() -> dict[str, Profile]:
 
     profiles: dict[str, Profile] = {}
     for name, table in raw.items():
+        if not name or not name.strip() or name != name.strip():
+            raise ConfigError(
+                f"{path}: profile name {name!r} must be non-empty "
+                f"without surrounding whitespace"
+            )
+        if _has_control_chars(name):
+            raise ConfigError(
+                f"{path}: profile name {name!r} contains control characters"
+            )
         if not isinstance(table, dict):
             raise ConfigError(f"{path}: profile {name!r} must be a table")
         if "key" not in table:
             raise ConfigError(f"{path}: profile {name!r} is missing required 'key'")
+        key = table["key"]
+        if not isinstance(key, str):
+            raise ConfigError(f"{path}: profile {name!r} field 'key' must be a string")
+        optional_values: dict[str, str | None] = {}
+        for field in _OPTIONAL_PROFILE_FIELDS:
+            val = table.get(field)
+            if val is not None and not isinstance(val, str):
+                raise ConfigError(
+                    f"{path}: profile {name!r} field {field!r} must be a string"
+                )
+            optional_values[field] = val
+
         profiles[name] = Profile(
             name=name,
-            key=table["key"],
-            git_name=table.get("git_name"),
-            git_email=table.get("git_email"),
-            host=table.get("host"),
-            hostname=table.get("hostname"),
+            key=key,
+            git_name=optional_values["git_name"],
+            git_email=optional_values["git_email"],
+            host=optional_values["host"],
+            hostname=optional_values["hostname"],
         )
     return profiles
 
@@ -140,8 +168,12 @@ def load_state() -> str | None:
             data = tomllib.load(fh)
     except (tomllib.TOMLDecodeError, OSError) as exc:
         raise ConfigError(f"cannot read {path}: {exc}") from exc
-    active = data.get("active")
-    return active if isinstance(active, str) and active else None
+    if "active" not in data:
+        return None
+    active = data["active"]
+    if not isinstance(active, str):
+        raise ConfigError(f"{path}: 'active' must be a string")
+    return active.strip() or None
 
 
 def save_state(name: str | None) -> None:
