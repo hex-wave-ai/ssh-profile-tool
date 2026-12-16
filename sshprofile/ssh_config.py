@@ -89,9 +89,7 @@ def _split_keyword_value(line: str) -> tuple[str, str, str]:
     """
     indent = line[: len(line) - len(line.lstrip())]
     body = line.strip()
-    if "=" in body and (
-        "=" in body.split()[0] or body.split(None, 1)[0].endswith("=")
-    ):
+    if "=" in body and ("=" in body.split()[0] or body.split(None, 1)[0].endswith("=")):
         keyword, _, value = body.partition("=")
         return indent, keyword.strip(), value.strip()
     parts = body.split(None, 1)

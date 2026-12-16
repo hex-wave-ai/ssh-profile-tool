@@ -1,7 +1,9 @@
 # sshprofile
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/hex-wave-ai/ssh-profile-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/hex-wave-ai/ssh-profile-tool/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/sshprofile.svg)](https://pypi.org/project/sshprofile/)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/LICENSE)
 
 A small, safe CLI for managing SSH keys and developer **profiles** (key + git
 identity + `~/.ssh/config` host blocks). Built for people who juggle work /
@@ -28,22 +30,27 @@ The tool never reads, prints, copies, or logs private key contents. It deals in
 Install as an isolated CLI with [pipx](https://pipx.pypa.io):
 
 ```bash
-# From the repository
+# From PyPI
+pipx install sshprofile
+
+# …or from the repository
 pipx install --python python3.11 git+https://github.com/hex-wave-ai/ssh-profile-tool
 
 # …or from a local clone
 pipx install --python python3.11 .
 ```
 
-> `--python` is worth specifying explicitly so pipx doesn't pick up an older
-> system interpreter.
+> `--python` is worth specifying explicitly if pipx might otherwise pick up an
+> older system interpreter.
 
-For development:
+For development (see [CONTRIBUTING.md](https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/CONTRIBUTING.md) for full details):
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+ruff check .
+ruff format --check .
 pytest
 ```
 
@@ -225,6 +232,9 @@ These are enforced in code and covered by tests:
 - **Friendly failures.** A missing `ssh-add` or `git` produces a clear message,
   not a stack trace.
 
+See [SECURITY.md](https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/SECURITY.md) for the full security model, threat boundaries,
+and how to report a vulnerability privately.
+
 ## Project layout
 
 ```
@@ -238,6 +248,7 @@ sshprofile/
 └── fsutil.py       # perms checks, atomic write, backups
 tests/
 ├── test_fsutil.py
+├── test_gitident.py
 ├── test_profiles.py
 ├── test_ssh_config.py
 ├── test_validate.py
@@ -245,14 +256,22 @@ tests/
 └── test_cli.py
 ```
 
-## Out of scope (v1)
+## Out of scope (v0.1)
 
 - Generating new keys (`ssh-keygen`).
 - Remote/cloud sync of profiles.
 - GUI.
 
-These and other planned features are tracked in [ROADMAP.md](ROADMAP.md).
+These and other planned features are tracked in [ROADMAP.md](https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/ROADMAP.md).
+Release history is documented in [CHANGELOG.md](https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/CHANGELOG.md).
+
+## Contributing & security
+
+- Contributions, bug reports, and feature ideas are welcome — please read
+  [CONTRIBUTING.md](https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/CONTRIBUTING.md) before opening a pull request.
+- Found a security vulnerability? Please **do not** open a public issue; follow
+  the responsible disclosure policy in [SECURITY.md](https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/SECURITY.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/LICENSE).

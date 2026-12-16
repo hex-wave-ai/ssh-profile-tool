@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest an enhancement, new CLI flag, or workflow improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting, please check [ROADMAP.md](../../blob/HEAD/ROADMAP.md) and existing issues to see if your idea is already planned or tracked.
+
+        *(Note: reading, copying, generating, or storing private key bytes and managing key passphrases are explicitly out of scope for security reasons — except planned `ssh-keygen` delegation tracked on the roadmap.)*
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow friction or problem are you trying to solve?
+      placeholder: When switching between multiple client repositories, I often need to...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution / CLI UX
+      description: How should the command, flag, or config option look and behave?
+      placeholder: Add `sshprofile switch --no-config <name>` so that...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds considered
+      description: Any current workarounds or alternative designs you considered.
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: I checked `ROADMAP.md` and existing issues for duplicates.
+          required: true
+        - label: This feature does not require `sshprofile` to read, store, or emit private key contents.
+          required: true

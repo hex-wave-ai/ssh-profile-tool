@@ -55,9 +55,9 @@ def ensure_dir(
     p = Path(path)
     try:
         p.mkdir(parents=True, exist_ok=False)
-    except FileExistsError:
+    except FileExistsError as exc:
         if not p.is_dir():
-            raise NotADirectoryError(f"expected a directory at {p}")
+            raise NotADirectoryError(f"expected a directory at {p}") from exc
         if chmod_existing:
             os.chmod(p, mode)
         return p

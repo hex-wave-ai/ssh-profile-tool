@@ -11,7 +11,7 @@ import subprocess
 
 
 class GitError(Exception):
-    """Raised when git fails, is missing, or is misused (e.g. --local outside a repo)."""
+    """Raised when git fails, is missing, or is misused (--local outside a repo)."""
 
 
 def _scope_flag(scope: str) -> str:
@@ -92,11 +92,9 @@ def set_identity(name: str | None, email: str | None, scope: str = "global") -> 
     """
     flag = _scope_flag(scope)
     if scope == "local" and not is_inside_work_tree():
-        raise GitError(
-            "cannot set local git identity: not inside a git repository"
-        )
+        raise GitError("cannot set local git identity: not inside a git repository")
 
-    prev = dict(zip(("user.name", "user.email"), get_identity(scope)))
+    prev = dict(zip(("user.name", "user.email"), get_identity(scope), strict=True))
     applied: list[str] = []
     try:
         for key, value in (("user.name", name), ("user.email", email)):
@@ -117,7 +115,9 @@ def set_identity(name: str | None, email: str | None, scope: str = "global") -> 
         raise
 
 
-def restore_identity(name: str | None, email: str | None, scope: str = "global") -> None:
+def restore_identity(
+    name: str | None, email: str | None, scope: str = "global"
+) -> None:
     """Best-effort: force the identity back to ``(name, email)``.
 
     Used by :mod:`cli` to compensate a successful identity change when a *later*

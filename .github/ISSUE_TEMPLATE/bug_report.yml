@@ -1,0 +1,87 @@
+name: Bug report
+description: Report a bug, unexpected error, or regression in sshprofile
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug report!
+
+        > **Safety reminder:** Never paste private key contents, passphrases, or sensitive internal hostnames/IPs from your `~/.ssh/config`. Redact paths and hostnames as needed.
+        >
+        > If you believe you have found a security vulnerability, please **do not** open a public issue — follow our [Security Policy](../../security/policy) instead.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+      placeholder: Running `sshprofile switch work` failed when...
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Minimal commands or redacted `profiles.toml` / `~/.ssh/config` snippet to reproduce the issue.
+      placeholder: |
+        1. Create a profile with `sshprofile add demo --key ~/.ssh/id_ed25519 ...`
+        2. Run `sshprofile switch demo --dry-run`
+        3. Observe error...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect `sshprofile` to do instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Command output / traceback (redacted)
+      description: Paste relevant terminal output here (ensure all sensitive values are removed).
+      render: shell
+
+  - type: input
+    id: version
+    attributes:
+      label: sshprofile version or commit
+      description: Version installed (e.g. `0.1.0`) or git commit SHA.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Other (note: Windows is not supported)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: python
+    attributes:
+      label: Python version
+      options:
+        - "3.11"
+        - "3.12"
+        - "3.13"
+        - Other (please specify below)
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: OS version, OpenSSH / `git` versions, shell, or anything else that might help.

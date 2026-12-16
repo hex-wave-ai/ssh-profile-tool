@@ -21,9 +21,7 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     try:
         return subprocess.run(cmd, capture_output=True, text=True)
     except FileNotFoundError as exc:
-        raise AgentError(
-            "ssh-add not found on PATH; is OpenSSH installed?"
-        ) from exc
+        raise AgentError("ssh-add not found on PATH; is OpenSSH installed?") from exc
 
 
 def _supports_apple_keychain() -> bool:
