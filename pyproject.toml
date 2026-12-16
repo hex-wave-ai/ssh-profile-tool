@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "sshprofile"
+name = "ssh-profile-tool"
 version = "0.1.0"
 description = "A small, safe CLI for managing SSH keys and developer profiles (key + git identity + ~/.ssh/config host blocks)."
 readme = "README.md"

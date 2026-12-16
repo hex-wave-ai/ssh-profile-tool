@@ -1,7 +1,7 @@
 # sshprofile
 
 [![CI](https://github.com/hex-wave-ai/ssh-profile-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/hex-wave-ai/ssh-profile-tool/actions/workflows/ci.yml)
-[![PyPI version](https://img.shields.io/pypi/v/sshprofile.svg)](https://pypi.org/project/sshprofile/)
+[![PyPI version](https://img.shields.io/pypi/v/ssh-profile-tool.svg)](https://pypi.org/project/ssh-profile-tool/)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/LICENSE)
 
@@ -30,8 +30,8 @@ The tool never reads, prints, copies, or logs private key contents. It deals in
 Install as an isolated CLI with [pipx](https://pipx.pypa.io):
 
 ```bash
-# From PyPI
-pipx install sshprofile
+# From PyPI (installs the `sshprofile` CLI)
+pipx install ssh-profile-tool
 
 # …or from the repository
 pipx install --python python3.11 git+https://github.com/hex-wave-ai/ssh-profile-tool
