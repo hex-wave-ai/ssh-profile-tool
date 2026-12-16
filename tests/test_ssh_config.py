@@ -174,7 +174,7 @@ def test_upsert_quotes_identity_file_with_spaces():
 def test_upsert_does_not_quote_plain_path():
     config = ssh_config.parse("")
     ssh_config.upsert_host(config, "h", identity_file="/tmp/id_demo")
-    assert 'IdentityFile /tmp/id_demo' in config.render()
+    assert "IdentityFile /tmp/id_demo" in config.render()
     assert '"' not in config.render()
 
 

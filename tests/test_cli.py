@@ -39,11 +39,16 @@ def _add_work(env):
     return runner.invoke(
         app,
         [
-            "add", "work",
-            "--key", str(env.key),
-            "--git-name", "Jane Dev",
-            "--git-email", "jane@company.com",
-            "--host", "github.com-work",
+            "add",
+            "work",
+            "--key",
+            str(env.key),
+            "--git-name",
+            "Jane Dev",
+            "--git-email",
+            "jane@company.com",
+            "--host",
+            "github.com-work",
         ],
     )
 
@@ -75,9 +80,20 @@ def test_add_and_list(env):
 def test_add_with_hostname_and_switch_writes_hostname(env, monkeypatch):
     result = runner.invoke(
         app,
-        ["add", "work", "--key", str(env.key), "--git-name", "J",
-         "--git-email", "j@h.dev", "--host", "github.com-work",
-         "--hostname", "github.com"],
+        [
+            "add",
+            "work",
+            "--key",
+            str(env.key),
+            "--git-name",
+            "J",
+            "--git-email",
+            "j@h.dev",
+            "--host",
+            "github.com-work",
+            "--hostname",
+            "github.com",
+        ],
     )
     assert result.exit_code == 0
     assert profiles.load_profiles()["work"].hostname == "github.com"
@@ -174,8 +190,17 @@ def test_add_force_overwriting_active_clears_state(env):
     os.chmod(other, 0o600)
     result = runner.invoke(
         app,
-        ["add", "work", "--force", "--key", str(other),
-         "--git-name", "J", "--git-email", "j@h.dev"],
+        [
+            "add",
+            "work",
+            "--force",
+            "--key",
+            str(other),
+            "--git-name",
+            "J",
+            "--git-email",
+            "j@h.dev",
+        ],
     )
     assert result.exit_code == 0
     assert profiles.load_state() is None  # stale active state was cleared
@@ -217,8 +242,16 @@ def test_edit_inactive_profile_keeps_state(env):
     os.chmod(other, 0o600)
     runner.invoke(
         app,
-        ["add", "personal", "--key", str(other),
-         "--git-name", "P", "--git-email", "p@h.dev"],
+        [
+            "add",
+            "personal",
+            "--key",
+            str(other),
+            "--git-name",
+            "P",
+            "--git-email",
+            "p@h.dev",
+        ],
     )
     profiles.save_state("personal")
     result = runner.invoke(app, ["edit", "work", "--git-email", "new@co.dev"])
@@ -283,9 +316,7 @@ def test_keys_lists_discovered_key(env):
 
 @pytest.mark.parametrize("bad_host", ["a b", "gh\nProxyCommand evil"])
 def test_add_rejects_bad_host(env, bad_host):
-    result = runner.invoke(
-        app, ["add", "h", "--key", str(env.key), "--host", bad_host]
-    )
+    result = runner.invoke(app, ["add", "h", "--key", str(env.key), "--host", bad_host])
     assert result.exit_code == 1
     assert "h" not in profiles.load_profiles()
 
@@ -342,8 +373,16 @@ def test_switch_does_not_drop_old_key_when_add_fails(env, monkeypatch):
     os.chmod(other, 0o600)
     runner.invoke(
         app,
-        ["add", "personal", "--key", str(other),
-         "--git-name", "P", "--git-email", "p@h.dev"],
+        [
+            "add",
+            "personal",
+            "--key",
+            str(other),
+            "--git-name",
+            "P",
+            "--git-email",
+            "p@h.dev",
+        ],
     )
     profiles.save_state("work")
 
@@ -390,8 +429,18 @@ def test_switch_rolls_back_when_config_write_fails(env, monkeypatch):
     os.chmod(other, 0o600)
     runner.invoke(
         app,
-        ["add", "personal", "--key", str(other), "--git-name", "P",
-         "--git-email", "p@h.dev", "--host", "github.com-personal"],
+        [
+            "add",
+            "personal",
+            "--key",
+            str(other),
+            "--git-name",
+            "P",
+            "--git-email",
+            "p@h.dev",
+            "--host",
+            "github.com-personal",
+        ],
     )
     profiles.save_state("work")
 
@@ -401,7 +450,9 @@ def test_switch_rolls_back_when_config_write_fails(env, monkeypatch):
     monkeypatch.setattr(agent, "remove_key", lambda k: removed.append(str(k)))
     monkeypatch.setattr(gitident, "ensure_available", lambda: None)
     monkeypatch.setattr(gitident, "set_identity", lambda *a, **k: None)
-    monkeypatch.setattr(gitident, "restore_identity", lambda *a, **k: restored.append(True))
+    monkeypatch.setattr(
+        gitident, "restore_identity", lambda *a, **k: restored.append(True)
+    )
 
     def boom(profile):
         raise OSError("simulated disk full")
@@ -410,8 +461,8 @@ def test_switch_rolls_back_when_config_write_fails(env, monkeypatch):
 
     result = runner.invoke(app, ["switch", "personal"])
     assert result.exit_code == 1
-    assert str(other) in removed   # newly added key was rolled back
-    assert restored == [True]      # git identity was restored
+    assert str(other) in removed  # newly added key was rolled back
+    assert restored == [True]  # git identity was restored
     assert profiles.load_state() == "work"  # active profile unchanged
 
 
@@ -421,8 +472,16 @@ def test_switch_does_not_remove_shared_key_on_failure(env, monkeypatch):
     _add_work(env)
     runner.invoke(
         app,
-        ["add", "twin", "--key", str(env.key),
-         "--git-name", "T", "--git-email", "t@h.dev"],
+        [
+            "add",
+            "twin",
+            "--key",
+            str(env.key),
+            "--git-name",
+            "T",
+            "--git-email",
+            "t@h.dev",
+        ],
     )
     profiles.save_state("work")
 
@@ -446,8 +505,18 @@ def test_switch_keeps_shared_key_on_success(env, monkeypatch):
     _add_work(env)
     runner.invoke(
         app,
-        ["add", "twin", "--key", str(env.key), "--git-name", "T",
-         "--git-email", "t@h.dev", "--host", "github.com-twin"],
+        [
+            "add",
+            "twin",
+            "--key",
+            str(env.key),
+            "--git-name",
+            "T",
+            "--git-email",
+            "t@h.dev",
+            "--host",
+            "github.com-twin",
+        ],
     )
     profiles.save_state("work")
 
@@ -485,8 +554,16 @@ def test_switch_does_not_drop_old_key_when_git_fails(env, monkeypatch):
     os.chmod(other, 0o600)
     runner.invoke(
         app,
-        ["add", "personal", "--key", str(other),
-         "--git-name", "P", "--git-email", "p@h.dev"],
+        [
+            "add",
+            "personal",
+            "--key",
+            str(other),
+            "--git-name",
+            "P",
+            "--git-email",
+            "p@h.dev",
+        ],
     )
     profiles.save_state("work")
 

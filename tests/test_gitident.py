@@ -7,9 +7,7 @@ import pytest
 
 from sshprofile import gitident
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("git") is None, reason="git not available"
-)
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git not available")
 
 
 @pytest.fixture
@@ -45,7 +43,9 @@ def test_rollback_unsets_name_when_previously_absent(git_home, fail_email_set):
 def test_rollback_restores_previous_name(git_home, monkeypatch):
     # Seed prior identity with real git first.
     subprocess.run(["git", "config", "--global", "user.name", "Old Name"], check=True)
-    subprocess.run(["git", "config", "--global", "user.email", "old@co.dev"], check=True)
+    subprocess.run(
+        ["git", "config", "--global", "user.email", "old@co.dev"], check=True
+    )
 
     # Now patch so the email write fails.
     real_run = subprocess.run

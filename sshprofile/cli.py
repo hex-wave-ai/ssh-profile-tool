@@ -74,7 +74,9 @@ def _discover_private_keys(directory: Path) -> list[Path]:
         lower = entry.name.lower()
         if lower in _NON_KEY_NAMES or lower.startswith("known_hosts"):
             continue
-        if any(lower.endswith(suffix) or suffix in lower for suffix in _NON_KEY_SUFFIXES):
+        if any(
+            lower.endswith(suffix) or suffix in lower for suffix in _NON_KEY_SUFFIXES
+        ):
             continue
         if entry.with_name(entry.name + ".pub").exists():
             keys.append(entry)
@@ -143,8 +145,12 @@ def add(
     name: Optional[str] = typer.Argument(None, help="Profile name."),
     key: Optional[str] = typer.Option(None, "--key", help="Path to the private key."),
     git_name: Optional[str] = typer.Option(None, "--git-name", help="git user.name."),
-    git_email: Optional[str] = typer.Option(None, "--git-email", help="git user.email."),
-    host: Optional[str] = typer.Option(None, "--host", help="~/.ssh/config host alias."),
+    git_email: Optional[str] = typer.Option(
+        None, "--git-email", help="git user.email."
+    ),
+    host: Optional[str] = typer.Option(
+        None, "--host", help="~/.ssh/config host alias."
+    ),
     hostname: Optional[str] = typer.Option(
         None, "--hostname", help="Real HostName for the host block (e.g. github.com)."
     ),
@@ -170,19 +176,29 @@ def add(
     try:
         validate.validate_key_path(key)
     except validate.ValidationError as exc:
-        raise _fail(str(exc))
+        raise _fail(str(exc)) from exc
 
     if interactive:
         if git_name is None:
-            git_name = typer.prompt("git user.name (optional)", default="").strip() or None
+            git_name = (
+                typer.prompt("git user.name (optional)", default="").strip() or None
+            )
         if git_email is None:
-            git_email = typer.prompt("git user.email (optional)", default="").strip() or None
+            git_email = (
+                typer.prompt("git user.email (optional)", default="").strip() or None
+            )
         if host is None:
-            host = typer.prompt("ssh config host alias (optional)", default="").strip() or None
+            host = (
+                typer.prompt("ssh config host alias (optional)", default="").strip()
+                or None
+            )
         if host and hostname is None:
-            hostname = typer.prompt(
-                "real HostName for that alias (optional)", default=""
-            ).strip() or None
+            hostname = (
+                typer.prompt(
+                    "real HostName for that alias (optional)", default=""
+                ).strip()
+                or None
+            )
 
     # Treat an empty flag value (e.g. --git-name "") as "unset", matching `edit`.
     profile = Profile(
@@ -196,7 +212,7 @@ def add(
     try:
         validate.validate_profile(profile)
     except validate.ValidationError as exc:
-        raise _fail(str(exc))
+        raise _fail(str(exc)) from exc
 
     existing = profiles.get(name)  # set when --force overwrites an existing one
     profiles[name] = profile
@@ -210,7 +226,9 @@ def show(name: str = typer.Argument(..., help="Profile name.")) -> None:
     """Show details of one profile."""
     profile = _require_profile(name)
     active = load_state()
-    console.print(f"[bold]{profile.name}[/]" + ("  [green](active)[/]" if name == active else ""))
+    console.print(
+        f"[bold]{profile.name}[/]" + ("  [green](active)[/]" if name == active else "")
+    )
     console.print(f"  key:        {profile.key}")
     console.print(f"  git_name:   {profile.git_name or '—'}")
     console.print(f"  git_email:  {profile.git_email or '—'}")
@@ -265,9 +283,15 @@ def rename(
 def edit(
     name: str = typer.Argument(..., help="Profile name."),
     key: Optional[str] = typer.Option(None, "--key", help="New private key path."),
-    git_name: Optional[str] = typer.Option(None, "--git-name", help="New git user.name ('' clears)."),
-    git_email: Optional[str] = typer.Option(None, "--git-email", help="New git user.email ('' clears)."),
-    host: Optional[str] = typer.Option(None, "--host", help="New host alias ('' clears)."),
+    git_name: Optional[str] = typer.Option(
+        None, "--git-name", help="New git user.name ('' clears)."
+    ),
+    git_email: Optional[str] = typer.Option(
+        None, "--git-email", help="New git user.email ('' clears)."
+    ),
+    host: Optional[str] = typer.Option(
+        None, "--host", help="New host alias ('' clears)."
+    ),
     hostname: Optional[str] = typer.Option(
         None, "--hostname", help="New HostName ('' clears)."
     ),
@@ -296,7 +320,7 @@ def edit(
     try:
         validate.validate_profile(candidate)
     except validate.ValidationError as exc:
-        raise _fail(str(exc))
+        raise _fail(str(exc)) from exc
 
     profiles[name] = candidate
     save_profiles(profiles)
@@ -348,7 +372,9 @@ def keys() -> None:
 
 @app.command("doctor")
 def doctor(
-    fix: bool = typer.Option(False, "--fix", help="Tighten unsafe permissions to 600/700."),
+    fix: bool = typer.Option(
+        False, "--fix", help="Tighten unsafe permissions to 600/700."
+    ),
 ) -> None:
     """Audit ~/.ssh permissions; report (or fix) anything group/world-accessible."""
     problems: list[tuple[Path, str, int]] = []  # (path, kind, safe_mode)
@@ -385,11 +411,15 @@ def doctor(
         if fix:
             fsutil.enforce_perms(path, safe_mode)
             action = "[green]fixed[/]"
-        table.add_row(str(path), kind, oct(fsutil.mode_bits(path)), oct(safe_mode), action)
+        table.add_row(
+            str(path), kind, oct(fsutil.mode_bits(path)), oct(safe_mode), action
+        )
     console.print(table)
 
     if not fix:
-        console.print("Run [bold]sshprofile doctor --fix[/] to tighten these to 600/700.")
+        console.print(
+            "Run [bold]sshprofile doctor --fix[/] to tighten these to 600/700."
+        )
         raise typer.Exit(code=1)
 
 
@@ -416,13 +446,13 @@ def switch(
     try:
         validate.validate_profile(profile)
     except validate.ValidationError as exc:
-        raise _fail(str(exc))
+        raise _fail(str(exc)) from exc
 
     if scope == "local":
         try:
             inside_repo = gitident.is_inside_work_tree()
         except gitident.GitError as exc:
-            raise _fail(str(exc))
+            raise _fail(str(exc)) from exc
         if not inside_repo:
             raise _fail("--local requires being inside a git repository")
 
@@ -432,9 +462,9 @@ def switch(
     try:
         config_diff = _config_diff(profile)
     except (ssh_config.MultiAliasError, validate.ValidationError) as exc:
-        raise _fail(str(exc))
+        raise _fail(str(exc)) from exc
     except OSError as exc:
-        raise _fail(f"cannot read {ssh_config_path()}: {exc}")
+        raise _fail(f"cannot read {ssh_config_path()}: {exc}") from exc
 
     if dry_run:
         _print_plan(profile, scope, key_path, cur_name, cur_email, config_diff)
@@ -453,8 +483,7 @@ def switch(
         if prev_profile is not None:
             prev_key_path = expand_key_path(prev_profile.key)
     key_already_active = (
-        prev_key_path is not None
-        and prev_key_path.resolve() == key_path.resolve()
+        prev_key_path is not None and prev_key_path.resolve() == key_path.resolve()
     )
 
     # Preflight: if this profile sets a git identity, make sure git is usable
@@ -464,7 +493,7 @@ def switch(
         try:
             gitident.ensure_available()
         except gitident.GitError as exc:
-            raise _fail(str(exc))
+            raise _fail(str(exc)) from exc
 
     # Snapshot the SSH config so we can undo our edit if a later step fails.
     config_path = ssh_config_path()
@@ -475,7 +504,7 @@ def switch(
             else None
         )
     except OSError as exc:
-        raise _fail(f"cannot read {config_path}: {exc}")
+        raise _fail(f"cannot read {config_path}: {exc}") from exc
 
     # Apply with compensation: each forward step pushes an undo action, and if a
     # later step fails we roll the applied ones back so a switch is all-or-nothing.
@@ -511,10 +540,10 @@ def switch(
             except Exception:
                 pass
         if isinstance(exc, agent.AgentError):
-            raise _fail(f"ssh-add failed: {exc}")
+            raise _fail(f"ssh-add failed: {exc}") from exc
         if isinstance(exc, OSError):
-            raise _fail(f"failed to update files (changes rolled back): {exc}")
-        raise _fail(str(exc))
+            raise _fail(f"failed to update files (changes rolled back): {exc}") from exc
+        raise _fail(str(exc)) from exc
 
     # Everything succeeded: now drop the previously active profile's key -- but
     # not if it is the same key this profile just activated.
@@ -623,10 +652,18 @@ def _print_plan(
         if config_diff:
             console.print(f"  • update ~/.ssh/config host [bold]{profile.host}[/]:")
             for line in config_diff:
-                style = "green" if line.startswith("+") else "red" if line.startswith("-") else "dim"
+                style = (
+                    "green"
+                    if line.startswith("+")
+                    else "red"
+                    if line.startswith("-")
+                    else "dim"
+                )
                 console.print(f"      [{style}]{line}[/]")
         else:
-            console.print(f"  • ~/.ssh/config host [bold]{profile.host}[/]: already up to date")
+            console.print(
+                f"  • ~/.ssh/config host [bold]{profile.host}[/]: already up to date"
+            )
     console.print("Nothing was changed.")
 
 
@@ -637,7 +674,7 @@ def main() -> None:
         app()
     except ConfigError as exc:
         err_console.print(f"[bold red]error:[/] {exc}")
-        raise SystemExit(1)
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

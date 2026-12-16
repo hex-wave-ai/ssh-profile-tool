@@ -38,7 +38,7 @@ def test_atomic_write_leaves_original_on_failure(tmp_path):
             raise RuntimeError("cannot stringify")
 
     # Passing non-str data makes the write fail mid-way; original must survive.
-    with pytest.raises(Exception):
+    with pytest.raises(TypeError):
         fsutil.atomic_write(target, Boom())  # type: ignore[arg-type]
     assert target.read_text() == "original"
     leftovers = [p.name for p in tmp_path.iterdir() if p.name != "f.txt"]

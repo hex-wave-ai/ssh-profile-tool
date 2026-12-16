@@ -10,14 +10,31 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Dmytro Nakonechniy", email = "nakonechniy10@gmail.com" }]
-keywords = ["ssh", "git", "cli", "ssh-config", "ssh-agent", "developer-tools"]
+keywords = [
+    "ssh",
+    "git",
+    "cli",
+    "ssh-config",
+    "ssh-agent",
+    "developer-tools",
+    "security",
+]
 classifiers = [
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Version Control :: Git",
     "Topic :: Utilities",
+    "Typing :: Typed",
 ]
 dependencies = [
     "typer>=0.12",
@@ -26,7 +43,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.9",
+]
+release = [
+    "build>=1.2",
+    "twine>=6.0",
+]
 
 [project.scripts]
 sshprofile = "sshprofile.cli:main"
@@ -35,9 +59,18 @@ sshprofile = "sshprofile.cli:main"
 Homepage = "https://github.com/hex-wave-ai/ssh-profile-tool"
 Repository = "https://github.com/hex-wave-ai/ssh-profile-tool"
 Issues = "https://github.com/hex-wave-ai/ssh-profile-tool/issues"
+Changelog = "https://github.com/hex-wave-ai/ssh-profile-tool/blob/HEAD/CHANGELOG.md"
+Security = "https://github.com/hex-wave-ai/ssh-profile-tool/security/policy"
 
 [tool.hatch.build.targets.wheel]
 packages = ["sshprofile"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]

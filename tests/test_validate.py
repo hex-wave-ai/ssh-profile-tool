@@ -98,7 +98,9 @@ def test_validate_git_identity_partial_rejected(name, email):
         validate.validate_git_identity(name, email)
 
 
-@pytest.mark.parametrize("name,email", [("", "jane@co.dev"), ("Jane", ""), ("", ""), (" ", "x@y")])
+@pytest.mark.parametrize(
+    "name,email", [("", "jane@co.dev"), ("Jane", ""), ("", ""), (" ", "x@y")]
+)
 def test_validate_git_identity_rejects_empty(name, email):
     with pytest.raises(validate.ValidationError):
         validate.validate_git_identity(name, email)
@@ -143,9 +145,7 @@ def test_validate_profile_rejects_double_quote_key_only_with_host(tmp_path):
     os.chmod(key, 0o600)
     # With a host the key path would be written to ssh config -> rejected.
     with pytest.raises(validate.ValidationError):
-        validate.validate_profile(
-            Profile(name="x", key=str(key), host="github.com-x")
-        )
+        validate.validate_profile(Profile(name="x", key=str(key), host="github.com-x"))
     # Without a host the quote is harmless (key only reaches ssh-add argv).
     validate.validate_profile(Profile(name="x", key=str(key)))  # no raise
 
